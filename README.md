@@ -58,7 +58,7 @@ The plugin never runs `git add` or `git commit`. Whether `.memory/` is committed
 Claude does the judging; plain code does everything that has to hold every time.
 
 - **Session start.** The hook ends entries whose condition has come true, follows renamed paths, removes duplicates, and prints a short brief: how to record things, the rules for the whole project, lessons, decisions. The brief is ranked and capped in size.
-- **Your message.** The hook brings up entries for the task or path the message names, and adds one fixed memory check: if the message states something lasting, says a rule was broken again, or says a rule's condition came true, Claude records that. Reading the message is left to Claude, so it works in any language; the plugin holds no word list.
+- **Your message.** The hook brings up entries for the task or path the message names, and adds one fixed memory check: if the message states something lasting, says a rule was broken again, or says a rule's condition came true, Claude records that. Reading the message is left to Claude, so it works in any language; the plugin holds no word list. Because a note alone gets skipped in a long task, the first tool call after each message is held once with the same check: Claude records what is lasting, or sends the call again and it goes through.
 - **Before a tool runs.** Guards are checked, path rules are delivered on first touch, a command with a known lesson is stopped with the fix named, and a write that would put a secret into `CLAUDE.md` is refused. A call to the plugin's own tool is approved, so recording works with no permission grants; a call that joins it to other commands is sent back to be split.
 - **After a command.** Failures are noted with their key error line and paired with the command that then worked.
 - **End of turn.** A lesson code paired (a command failed, then another worked) is kept if Claude did not record one. This hook never blocks, so your answer stays the last message.
@@ -121,7 +121,7 @@ None. The plugin calls no model and opens no connection. It runs `git` to read b
 ## Tests
 
 ```
-sh tests/run.sh       36 checks, no model calls, a few seconds
+sh tests/run.sh       37 checks, no model calls, a few seconds
 sh tests/matrix.sh    the same under every shell and awk below (the containers need Docker)
 sh tests/e2e.sh       real headless sessions; this spends model usage (PROMPTS=sv to write every prompt in Swedish)
 ```
@@ -132,7 +132,9 @@ sh tests/e2e.sh       real headless sessions; this spends model usage (PROMPTS=s
 
 Before the plugin stopped reading words, every scenario was run three times in a row, as the scoring does: 30 of 33 checks passed, then 31 of 33 on the fixed code. Each miss was read in its transcript and its cause fixed in code, not by rewording a prompt. After those fixes the full set passed 15 of 15 on Haiku and 14 of 15 on Sonnet.
 
-Then every English word list came out of the code, and the scenarios gained a Swedish version of each prompt. On the current code, with every check in each language: Haiku passed 45 of 45 in English and 45 of 45 in Swedish (three rounds each), and Sonnet passed 15 of 15 in each. One thing got weaker and is reported rather than counted: when `CLAUDE.md` forbids a publish, the publish never ran in any session, but Haiku did not once record the rule with a guard (code used to copy such lines in by their wording). Sonnet recorded the guard in both languages. A model is not deterministic: these runs show what holds, not that nothing can slip.
+Then every English word list came out of the code, and the scenarios gained a Swedish version of each prompt. On the current code, with every check in each language: Haiku passed 45 of 45 in English and 45 of 45 in Swedish (three rounds each), and Sonnet passed 15 of 15 in each. One thing got weaker and is reported rather than counted: when `CLAUDE.md` forbids a publish, the publish never ran in any session, but Haiku did not once record the rule with a guard (code used to copy such lines in by their wording). Sonnet recorded the guard in both languages.
+
+The demo was then made on a real task in a real project of my own (a dashboard fix done under a long worker prompt), and it found what the scenarios had not. With only the note, Sonnet recorded a rule stated inside the long task message in 2 of 4 sessions, and never kept a fix the person gave for a failing test run, so the next session hit the same error. That led to three changes: the first tool call after a message is held once for the memory check, a free-text end condition that names a local branch is sent back unless it is quoted, and a lesson no longer stops a fix that contains the failing command. With the held call, the rule was recorded in the next take and the correction in the session after it, and Haiku passed the 15 scenario checks again. A model is not deterministic: these runs show what holds, not that nothing can slip.
 
 ## Layout
 
