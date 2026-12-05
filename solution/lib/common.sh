@@ -144,39 +144,49 @@ expire() {
     done
 }
 
-# Where git says a path went: the new path of a renamed file, or of a folder whose files all moved alike.
-renamed_to() {
-    g log -M --diff-filter=R --name-status --format= -n 300 | NSIT_OLD=$1 awk -F'\t' '
-        BEGIN { old = ENVIRON["NSIT_OLD"] }
-        $2 == old { if (!n++) to = $3; next }
-        index($2, old "/") == 1 {
-            rest = substr($2, length(old) + 1); m = length($3) - length(rest)
-            if (m < 1 || substr($3, m + 1) != rest) { bad = 1; next }
-            if (n++ && substr($3, 1, m) != to) bad = 1
-            to = substr($3, 1, m)
-        }
-        END { if (n && !bad) print to; else exit 1 }'
-}
-
 # Memory outlives the code it talks about. A path that was renamed is followed in place, in the ledger and in
 # CLAUDE.md. An entry whose every path was deleted has nothing left to apply to: it ends, with the commit as
-# evidence. Prints one line per change.
+# evidence. Git is asked once, and only when a path is missing. Prints one line per change.
 repath() {
     [ -f "$NSIT_STORE/MEMORY.md" ] || return 0
-    {
+    paths=$({
         awk -f "$L/json.awk" -f "$L/ledger.awk" -f "$L/paths.awk" "$NSIT_STORE/MEMORY.md"
         grep -oE '`[^` ]*/[^` ]*`' "$NSIT_ROOT/CLAUDE.md" 2>/dev/null | tr -d '`' | sort -u | while IFS= read -r pp; do
             pp=${pp%%[*?]*}; printf -- '-\t%s\n' "${pp%/}"
         done
     } | while IFS="$TAB" read -r pid pp; do
-        if [ -z "$pp" ] || [ -e "$NSIT_ROOT/$pp" ]; then printf '%s\tok\n' "$pid"
-        elif new=$(renamed_to "$pp") && [ -e "$NSIT_ROOT/$new" ]; then printf '%s\tmoved\t%s\t%s\n' "$pid" "$pp" "$new"
-        elif h=$(g log --diff-filter=D --format=%h -n 1 -- "$pp") && [ -n "$h" ]; then printf '%s\tgone\t`%s` was deleted in commit %s\n' "$pid" "$pp" "$h"
-        else printf '%s\tok\n' "$pid"; fi
-    done | awk -F'\t' '
-        { n[$1]++ }
-        $2 == "moved" && !(($3, $4) in seen) { seen[$3, $4] = 1; print "rename\t" $3 "\t" $4 }
-        $2 == "gone" { gone[$1]++; why[$1] = why[$1] (why[$1] == "" ? "" : "; ") $3 }
-        END { for (i in n) if (i != "-" && gone[i] == n[i]) print "end\t" i "\tits path is gone: " why[i] }' |
-    while IFS="$TAB" read -r op a b; do with_lock store "$op" "$a" "$b" </dev/null; done
+        if [ -z "$pp" ] || [ -e "$NSIT_ROOT/$pp" ]; then printf '%s\tok\n' "$pid"; else printf '%s\tmiss\t%s\n' "$pid" "$pp"; fi
+    done)
+    case $paths in *"${TAB}miss${TAB}"*) ;; *) return 0 ;; esac
+    g log -M --diff-filter=RD --name-status --format='commit %h' -n 300 | NSIT_PATHS=$paths awk -F'\t' '
+        BEGIN {
+            n = split(ENVIRON["NSIT_PATHS"], line, "\n")
+            for (i = 1; i <= n; i++) { split(line[i], f, "\t"); total[f[1]]++; if (f[2] == "miss") MISS[f[3]] = MISS[f[3]] f[1] " " }
+        }
+        /^commit / { commit = substr($0, 8); next }
+        $1 ~ /^R/ {                                   # a renamed file, or a folder whose files all moved alike
+            for (p in MISS) {
+                if ($2 == p) { if (!(p in TO)) TO[p] = $3; continue }
+                if (index($2, p "/") != 1) continue
+                rest = substr($2, length(p) + 1); m = length($3) - length(rest)
+                if (m < 1 || substr($3, m + 1) != rest) { BAD[p] = 1; continue }
+                if ((p in TO) && TO[p] != substr($3, 1, m)) BAD[p] = 1
+                TO[p] = substr($3, 1, m)
+            }
+            next
+        }
+        $1 == "D" { for (p in MISS) if (!(p in DEL) && ($2 == p || index($2, p "/") == 1)) DEL[p] = commit }
+        END {
+            for (p in MISS) {
+                if ((p in TO) && !(p in BAD)) { print "rename\t" p "\t" TO[p]; continue }
+                if (!(p in DEL)) continue
+                k = split(MISS[p], ids, " ")
+                for (j = 1; j <= k; j++) { gone[ids[j]]++; why[ids[j]] = why[ids[j]] (why[ids[j]] == "" ? "" : "; ") "`" p "` was deleted in commit " DEL[p] }
+            }
+            for (id in total) if (id != "-" && gone[id] == total[id]) print "end\t" id "\tits path is gone: " why[id]
+        }' |
+    while IFS="$TAB" read -r op a b; do
+        [ "$op" = rename ] && [ ! -e "$NSIT_ROOT/$b" ] && continue
+        with_lock store "$op" "$a" "$b" </dev/null
+    done
 }
