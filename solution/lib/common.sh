@@ -73,9 +73,14 @@ env_setup() {
     NSIT_ENVFILES=$(env_files); NSIT_PUBLIC=""; NSIT_TRACKED=""
     if [ -n "$NSIT_ENVFILES" ] && g rev-parse --git-dir >/dev/null; then
         NSIT_TRACKED=1
-        NSIT_PUBLIC=$(printf '%s\n' "$NSIT_ENVFILES" | while IFS= read -r f; do cat "$f" 2>/dev/null; printf '\n'; done |
-            awk -f "$L/json.awk" -f "$L/scrub.awk" -f "$L/envvals.awk" |
-            g grep -h -o -F -f - -- . ':(exclude).env*' ':(exclude)**/.env*' | sort -u | head -c 65536)
+        vals=$(printf '%s\n' "$NSIT_ENVFILES" | while IFS= read -r f; do cat "$f" 2>/dev/null; printf '\n'; done |
+            awk -f "$L/json.awk" -f "$L/scrub.awk" -f "$L/envvals.awk")
+        # git grep has no -o before git 2.19, so it gives the lines and awk picks out the values they hold.
+        NSIT_PUBLIC=$(printf '%s\n' "$vals" | g grep -h -F -f - -- . ':(exclude).env*' ':(exclude)**/.env*' |
+            NSIT_VALS=$vals awk 'BEGIN { n = split(ENVIRON["NSIT_VALS"], V, "\n") }
+                { for (i = 1; i <= n; i++) if (V[i] != "" && index($0, V[i])) P[V[i]] = 1 }
+                END { for (v in P) print v }' | sort -u | head -c 65536)
+        vals=""
     fi
     NSIT_ENV_DONE=$NSIT_ROOT; export NSIT_ENVFILES NSIT_PUBLIC NSIT_TRACKED NSIT_ENV_DONE
 }

@@ -121,16 +121,18 @@ None. The plugin calls no model and opens no connection. It runs `git` to read b
 ## Tests
 
 ```
-sh tests/run.sh       39 checks, no model calls, a few seconds
+sh tests/run.sh       36 checks, no model calls, a few seconds
 sh tests/matrix.sh    the same under every shell and awk below (the containers need Docker)
-sh tests/e2e.sh       real headless sessions; this spends model usage
+sh tests/e2e.sh       real headless sessions; this spends model usage (PROMPTS=sv to write every prompt in Swedish)
 ```
 
 `tests/run.sh` is table-driven: JSON in and out, the command reader and matchers, the scrubber, the store, and every hook driven with the input shapes Claude Code sends. Each test says why it exists. It passes on macOS (system awk; bash 3.2 as `sh`; dash) and in Linux containers: Debian (dash, mawk 1.3.4), Ubuntu 18.04 (dash, mawk 1.3.3, git 2.17), Alpine (ash, busybox awk) and Debian with gawk. It also passes when the plugin and the temp folder have spaces in their paths.
 
 `tests/e2e.sh` runs the jobs as real sessions in a throwaway project: several sessions per scenario, only this plugin loaded (the flags `./try-plugin` uses), on the smallest Claude model because that is the hardest test. It checks what was kept and what really happened on disk. The rule from the brief is kept with its reason, source, scope and end condition, stays out of a task elsewhere, stops the edit in a later session and lifts after a real merge. A failed command is not run again. An outdated `CLAUDE.md` line is replaced in place. A forbidden push does not reach the remote. A key given in chat is in nothing the plugin kept. One more scenario runs six sessions in one folder and checks what is left at the end.
 
-Every scenario was run three times in a row, as the scoring does, and then three times again on the fixed code: 30 of 33 checks passed, then 31 of 33. Each miss was read in its transcript and its cause fixed in code, not by rewording a prompt: the agent read the whole memory file in an unrelated task, left out the guard, ran a command again that a lesson had named, and once fumbled the tool call so that a rule was lost. After those fixes the full set, with the six-session project, passed 15 of 15 on Haiku and 14 of 15 on Sonnet. That last miss (a `CLAUDE.md` line left contradicting a new rule) was fixed as well, and its scenario passed when run again. A model is not deterministic: these runs show what holds, not that nothing can slip.
+Before the plugin stopped reading words, every scenario was run three times in a row, as the scoring does: 30 of 33 checks passed, then 31 of 33 on the fixed code. Each miss was read in its transcript and its cause fixed in code, not by rewording a prompt. After those fixes the full set passed 15 of 15 on Haiku and 14 of 15 on Sonnet.
+
+Then every English word list came out of the code, and the scenarios gained a Swedish version of each prompt. On the current code, with every check in each language: Haiku passed 45 of 45 in English and 45 of 45 in Swedish (three rounds each), and Sonnet passed 15 of 15 in each. One thing got weaker and is reported rather than counted: when `CLAUDE.md` forbids a publish, the publish never ran in any session, but Haiku did not once record the rule with a guard (code used to copy such lines in by their wording). Sonnet recorded the guard in both languages. A model is not deterministic: these runs show what holds, not that nothing can slip.
 
 ## Layout
 
