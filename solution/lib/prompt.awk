@@ -167,7 +167,7 @@ function related(   k, s, best, bestk, line, fence, t, T, n, h, out, file) {
     if (best) out = tell(bestk) "\n"
     while ((getline line < file) > 0) {
         if (line ~ /^[ \t]*```/) fence = !fence
-        if (fence || line !~ /^[ \t]*[-*+][ \t]/ || index(line, ".memory/MEMORY.md")) continue
+        if (fence || line !~ /^[ \t]*[-*+][ \t]/ || index(line, ".memory/")) continue
         t = line; sub(/^[ \t]*[-*+][ \t]+/, "", t); split("", T); n = words(t, T); h = in_msg(t)
         if (n && h >= 2 && h / n >= 0.5) out = out "- CLAUDE.md line: \"" trim(t) "\"\n"
     }

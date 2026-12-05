@@ -87,7 +87,11 @@ ok "an unrecorded remark is kept in the person's words, without the secret" "1 1
 # Why: a failure is only learned from if the fix is kept; next time the failing command must not be tried blind.
 ran PostToolUseFailure "npm run build" 'Exit code 127\nsh: tsc: command not found'
 ran PostToolUse "pnpm build" "" >/dev/null; stop
-ok "a failure and the command that then worked become a lesson" "1 deny" \
-   "$(grep -c 'Works: `pnpm build`' "$M") $(verdict "$(pre Bash command 'cd . && npm run build')")"
+ok "a failure and the command that then worked become a lesson that stops the failing command" "1 deny deny" \
+   "$(grep -c 'Works: `pnpm build`' "$M") $(verdict "$(pre Bash command 'cd . && npm run build')") $(verdict "$(pre Bash command 'npm run build')")"
+
+# Why: a rule for one folder leaks into every task if the agent reads the whole memory file to be thorough.
+ok "reading the memory files is stopped once and pointed to a lookup; git is left alone" "none deny none" \
+   "$(verdict "$(pre Bash command 'git add .memory/MEMORY.md')") $(verdict "$(pre Bash command 'cat .memory/MEMORY.md')") $(verdict "$(pre Read file_path "$P/.memory/MEMORY.md")")"
 
 hook SessionEnd "{\"session_id\":\"$SID\",\"cwd\":\"$P\"}"

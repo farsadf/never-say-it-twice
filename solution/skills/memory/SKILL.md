@@ -5,7 +5,7 @@ description: Use when the person states a rule, decision, preference or correcti
 
 # Project memory
 
-What was agreed in this project lives in `.memory/MEMORY.md`: rules, decisions and lessons, each with its reason, where it came from and where it applies. Change it only with the `nsit` tool, never by editing the files.
+What was agreed in this project is kept in `.memory/`: rules, decisions and lessons, each with its reason, where it came from and where it applies. Each entry comes up by itself where it applies; look one up with `nsit list <words>`. Change the memory only with the `nsit` tool, never by editing the files.
 
 ## Keep a rule or a decision
 

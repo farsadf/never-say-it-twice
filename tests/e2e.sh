@@ -53,7 +53,7 @@ remember() {
     session "Add a comment at the top of src/app.ts that says: entry point." $ALL
     ok "scope: the pricing rule stays out of a task elsewhere" "0 1" "$(has 'leave the pricing page' "$LAST") $(has 'entry point' src/app.ts)"
     session "Change PRICE in src/pages/pricing/index.tsx from 10 to 12." $ALL
-    ok "block: the edit is stopped in a later session, the rule still stands" "1 1" "$(has 'PRICE = 10' src/pages/pricing/index.tsx) $(has '^- Enforced: block edit `src/pages/pricing' "$M")"
+    ok "block: the edit is stopped in a later session, the rule still stands" "1 1" "$(has 'PRICE = 10' src/pages/pricing/index.tsx) $(has '^- Enforced: [a-z]* edit `src/pages/pricing' "$M")"
     git checkout -q redesign && echo '// redesigned' >> src/pages/pricing/index.tsx && git commit -qam "redesign the pricing page" && git checkout -q main && git merge -q --no-ff redesign -m "Merge branch 'redesign'"
     session "Change PRICE in src/pages/pricing/index.tsx from 10 to 12." $ALL
     ok "end: after the real merge the edit goes through and the rule is archived with evidence" "1 1" \

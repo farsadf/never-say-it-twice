@@ -14,6 +14,7 @@ END {
     ledger_load(ROOT "/.memory/MEMORY.md")
 
     HANDS_OFF = "The project memory in .memory/ is changed with the `nsit` tool, not by hand: nsit remember, nsit learn, nsit end <id> \"evidence\". (`nsit help` shows all of it.)"
+    LOOK_UP = "Entries of the project memory come up by themselves where they apply. Reading the files in .memory/ whole brings rules for other parts of the project into this task. To look something up: nsit list <words or an id>. (Shown once: if the person asked to see the file itself, send this again.)"
     tool = F["tool_name"]
     if (tool == "Bash") bash(jdec(F["tool_input.command"]))
     else file_tool(tool)
@@ -31,7 +32,7 @@ END {
 
 # --- shell commands ----------------------------------------------------------------------------------------
 
-function bash(cmd,   k, s, x, i, hit, level, p) {
+function bash(cmd,   k, s, x, i, hit, level, p, named, nn, peek) {
     for (k = 1; k <= EN; k++) if (kind(k) == "lesson") {          # failed commands as word lists; parsed first
         shlex(ticks(field(k, "failed"))); s = main_seg()         # because shlex holds one result at a time
         FAILED[k] = s ? seg_text(s) : ""
@@ -51,18 +52,22 @@ function bash(cmd,   k, s, x, i, hit, level, p) {
             if (hit) { guard(k, SH_FAIL && ENF_KIND == "run"); return }
         }
 
-    for (k = 1; k <= EN; k++) if (FAILED[k] != "")                 # a command a lesson says fails here: stop it once
-        for (s = 1; s <= SEG_N; s++) if (seg_text(s) == FAILED[k] && !seen("lesson:" E_id[k])) {
+    for (k = 1; k <= EN; k++) if (FAILED[k] != "")                 # a command a lesson says fails here
+        for (s = 1; s <= SEG_N; s++) if (seg_text(s) == FAILED[k]) {
             deny = "This failed here before (" E_id[k] "): " field(k, "failed") (field(k, "error") != "" ? "\nError then: " field(k, "error") : "") \
                 "\nWhat works: " field(k, "works") "\nWhy: " field(k, "why") \
-                "\nShown once. If you do need the original command, send it again."
+                "\nRun what works instead. If the cause has been fixed since, end the lesson first: nsit end " E_id[k] " \"<what changed>\""
             return
         }
 
-    for (s = 1; s <= SEG_N; s++) for (x = 2; x <= SEG[s, 0]; x++) {       # entries tied to files the command names
+    for (s = 1; s <= SEG_N; s++) for (x = 2; x <= SEG[s, 0]; x++) {       # the files the command names
         if (SEG[s, x] ~ /^-/) continue
-        p = relpath(SEG[s, x], CWD); if (p != "" && p != ".") context = context path_entries(p)
+        p = relpath(SEG[s, x], CWD); if (p == "" || p == ".") continue
+        if (p !~ /^\.memory(\/|$)/) named[++nn] = p
+        else if (basename(SEG[s, 1]) != "git") peek = 1
     }
+    if (peek && !seen("ledger")) { deny = LOOK_UP; return }
+    for (i = 1; i <= nn; i++) context = context path_entries(named[i])               # entries tied to those files
     if (context != "") context = "Project memory for the files in this command:\n" context
 }
 
@@ -109,6 +114,7 @@ function file_tool(tool,   p, k, text, key) {
     p = F["tool_input.file_path"]; if (p == "") p = F["tool_input.notebook_path"]
     p = relpath(jdec(p), CWD); if (p == "" || p == ".") return
     if (tool == "Read") {
+        if (p ~ /^\.memory(\/|$)/) { if (!seen("ledger")) deny = LOOK_UP; return }
         context = path_entries(p)
         if (context != "") context = "Project memory for `" p "`:\n" context
         return

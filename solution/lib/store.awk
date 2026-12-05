@@ -83,6 +83,7 @@ function add(   k, what, title, prefix, sec, missing, why, from, applies, until,
     until = norm_until(IN["until"]); if (rc) return
     enf = norm_enforce(IN["enforce"], applies); if (rc) return
     if (enf == "" && what == "rule" && (s = narrow_guard(title)) != "") enf = norm_enforce("warn " s, applies)
+    if (enf == "" && what == "rule" && applies ~ /^`/ && hands_off(title)) enf = norm_enforce("warn edit", applies)
     if (from ~ /^["\047]/) from = "the user, in chat: " from                # a bare quote: say whose words they are
     if (from !~ /[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]/) from = from " (recorded " today ")"
     title = cut(title, 240)
@@ -158,6 +159,19 @@ function narrow_guard(text,   a, b, head, lit, rest) {
     if (head ~ /^(never|do not|don't|dont|stop|avoid)( ever)? (run|running|use|using|execute|call|invoke)( the)?( command)? *$/) return "run " lit
     if (lit !~ /[ \t]/ && head ~ /^(never|do not|don't|dont|stop|avoid)( ever)? (edit|editing|touch|touching|modify|modifying|change|changing|write to|delete|remove)( (the|any|anything|files?|in|under|inside|folder|directory))* *$/) return "edit " lit
     return ""
+}
+
+# Does a rule for certain paths say "do not change them", whole and without a condition? ("Leave the pricing
+# page alone", "Do not edit anything under src/gen".) Then its paths are guarded even with no Enforce line.
+# "Do not change the public API in src/api" is not that: it forbids one kind of change, not every edit.
+function hands_off(text,   t, w) {
+    t = " " tolower(text) " "; gsub(/[(),;:!?"]|\. /, " ", t)
+    if (t ~ / (unless|except|if|when|before|after|without|while|only) /) return 0
+    if (t ~ / (leave|keep) .* (alone|untouched|as is|as it is) / || t ~ / (hands off|off limits|off-limits|frozen|read-only) /) return 1
+    if (!sub(/^ (please )?(never|do not|don't|dont) (ever )?(edit|touch|modify|change|alter|rewrite|refactor) /, " ", t)) return 0
+    sub(/^ (anything|any files?|any code|files|code) /, " ", t); sub(/^ (in|under|inside|within) /, " ", t)
+    split(t, w, " ")
+    return index(w[1], "/") || index(w[1], "`") || t ~ /^ (the|this|that|any|our) ([^ ]+ )?([^ ]+ )?(page|pages|folder|directory|dir|file|files|module|package|component|screen|section) /
 }
 
 # Does a new text update an old one? The same sentence around another literal ("Run tests with `npm test`" ->
@@ -323,7 +337,7 @@ function claude_load(   line, fence) {
 
 # The text of line i of CLAUDE.md if it is a list item outside a code block (and not our own pointer), else "".
 function bullet(i,   t) {
-    if (CFENCE[i] || (i in CDEL) || CL[i] !~ /^[ \t]*[-*+][ \t]/ || index(CL[i], ".memory/MEMORY.md")) return ""
+    if (CFENCE[i] || (i in CDEL) || CL[i] !~ /^[ \t]*[-*+][ \t]/ || index(CL[i], ".memory/")) return ""
     t = CL[i]; sub(/^[ \t]*[-*+][ \t]+/, "", t)
     return trim(t)
 }

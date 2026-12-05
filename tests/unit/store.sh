@@ -91,3 +91,22 @@ repath >/dev/null; moved=$(has 'Applies to: `src/http/\*\*`' "$M")
 repath >/dev/null
 ok "a rule follows a renamed folder and ends when the folder is deleted" "1 0 1" \
    "$moved $(has 'Keep request handlers thin' "$M") $(has 'Ended: .*its path is gone: `src/http` was deleted in commit' "$P/.memory/ARCHIVE.md")"
+
+# Why: "do not touch that folder" must hold even when the agent leaves out the Enforce line, while a rule about
+# one kind of change must not turn into a wall around the whole folder.
+nsit remember >/dev/null <<'IN'
+Rule: Do not edit anything under src/legacy
+Why: it is being retired
+Came from: the user, "nobody touches legacy any more"
+Applies to: src/legacy/**
+Supersedes: none
+IN
+nsit remember >/dev/null <<'IN'
+Rule: Do not change the public API in src/sdk
+Why: partners build against it
+Came from: the user, "the sdk surface stays as it is for partners"
+Applies to: src/sdk/**
+Supersedes: none
+IN
+ok "a hands-off rule for a folder guards it without an Enforce line; a narrower rule does not" "1 0" \
+   "$(has 'Enforced: warn edit `src/legacy/\*\*`' "$M") $(has 'edit `src/sdk' "$M")"

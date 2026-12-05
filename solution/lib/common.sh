@@ -96,12 +96,12 @@ store() {
 # CLAUDE.md points at the ledger and does not copy it: one line, added once.
 ensure_pointer() {
     cm=$NSIT_ROOT/CLAUDE.md
-    grep -q '\.memory/MEMORY\.md' "$cm" 2>/dev/null && return 0
+    grep -q '\.memory/' "$cm" 2>/dev/null && return 0
     if [ -s "$cm" ]; then
         [ -n "$(tail -c 1 "$cm")" ] && printf '\n' >> "$cm"
         printf '\n' >> "$cm"
     fi
-    printf '%s\n' '- Project memory: agreed rules, decisions and lessons, with their reasons and where they apply, are in `.memory/MEMORY.md`.' >> "$cm"
+    printf '%s\n' '- Project memory: what was agreed here (rules, decisions, lessons, each with its reason and scope) is kept in `.memory/`; the never-say-it-twice plugin brings each entry up where it applies.' >> "$cm"
 }
 
 # Has an "Until:" condition come true? $1 = its value, $2 = the day the entry was recorded. Prints the evidence.

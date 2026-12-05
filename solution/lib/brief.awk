@@ -12,12 +12,12 @@ BEGIN {
     ledger_load(ARGV[1])
     if (mode == "list") { list_entries(); exit }
 
-    out = (mode == "brief") ? howto() : "# Project memory (from `.memory/MEMORY.md`)\n"
+    out = (mode == "brief") ? howto() : "# Project memory\n"
     section("Blocked: these are enforced, do not try them", "rule", 1)      # blocks first, newest first within each
     section("Rules for the whole project", "rule", 0)
     section("Lessons from earlier failures", "lesson", 0)
     section("Decisions already made", "decision", 0)
-    if (scoped) out = out "\n" scoped " more entr" (scoped == 1 ? "y is" : "ies are") " tied to certain files or tasks and will be shown when you get there (`nsit list` shows everything).\n"
+    if (scoped) out = out "\n" scoped " more entr" (scoped == 1 ? "y is" : "ies are") " tied to certain files or tasks. " (scoped == 1 ? "It comes" : "Each comes") " up by itself when you touch those files or take on that task, so there is nothing to look up before then.\n"
     if (unreviewed) out = out "\nEntries marked [unreviewed] were kept by code in the person's own words because nobody recorded them. They hold. If you can state one better (its reason, its scope), record it with `Supersedes: <id>`.\n"
     if (ENVIRON["NSIT_NOTICES"] != "") out = out "\nSince the last session:\n" ENVIRON["NSIT_NOTICES"] "\n"
     printf "%s", out
@@ -27,7 +27,7 @@ BEGIN {
 function howto(   bin) {
     bin = ENVIRON["NSIT_BIN"]
     return "# Project memory\n" \
-        "This project keeps what was agreed in `.memory/MEMORY.md`. Follow the entries below: they came from the people working here.\n\n" \
+        "This project keeps what was agreed, and brings it up where it applies. Follow the entries below: they came from the people working here.\n\n" \
         "When the person states a rule, decision, preference or correction, even in passing, keep it before you go on:\n\n" \
         "nsit remember <<'EOF'\n" \
         "Rule: one imperative line            (or \"Decision: ...\")\n" \
