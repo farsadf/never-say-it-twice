@@ -42,6 +42,17 @@ ok "a repeat adds nothing" "1" "$(has '^### ' "$M")"
 
 # Why: a rule tied to a merge must end by itself when the merge happens, and not a moment before.
 # The branch has no commits of its own yet, which a naive "is it an ancestor?" check would call merged.
+# A free-text condition that names the branch is sent back, so the agent does not leave it for a person to end.
+nsit remember >/dev/null <<'IN'
+Rule: Leave the pricing page alone
+Why: the redesign rewrites it
+Came from: the user, "leave that page alone until the redesign is merged"
+Applies to: src/pages/pricing/**
+Until: the redesign branch is merged
+Enforce: warn edit
+Supersedes: none
+IN
+freetext=$?
 nsit remember >/dev/null <<'IN'
 Rule: Leave the pricing page alone
 Why: the redesign rewrites it
@@ -55,8 +66,8 @@ expire >/dev/null
 before=$(has 'Leave the pricing page alone' "$M")
 ( cd "$P" && git checkout -q redesign && echo x > page.txt && git add page.txt && git commit -q -m "redesign work" && git checkout -q main && git merge -q --no-ff redesign -m "Merge branch redesign" )
 expire >/dev/null
-ok "a rule ends when its branch is merged, not before" "1 0 1" \
-   "$before $(has 'Leave the pricing page alone' "$M") $(has 'Ended: .*branch `redesign` is merged' "$P/.memory/ARCHIVE.md")"
+ok "free text naming the branch is sent back; a rule ends when its branch is merged, not before" "2 1 0 1" \
+   "$freetext $before $(has 'Leave the pricing page alone' "$M") $(has 'Ended: .*branch `redesign` is merged' "$P/.memory/ARCHIVE.md")"
 
 # Why: a warned rule that is broken again must turn into a block; repeating the reminder is the failure.
 nsit remember >/dev/null <<'IN'

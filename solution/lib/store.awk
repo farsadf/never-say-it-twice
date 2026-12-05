@@ -117,7 +117,6 @@ function add(   k, what, title, prefix, sec, missing, why, from, applies, until,
     prefix = (what == "lesson") ? "L" : (what == "decision" ? "D" : "R")
     sec = (what == "lesson") ? "Lessons" : (what == "decision" ? "Decisions" : "Rules")
     newid = next_id(prefix, archive)
-    sub(/<its id>/, newid, HINT)
 
     text = "### " newid ": " title "\n"
     if (what == "lesson") {
@@ -141,7 +140,7 @@ function add(   k, what, title, prefix, sec, missing, why, from, applies, until,
     if (IN["status"] != "") text = text "- Status: " IN["status"] "\n"
     ledger_add(sec, text)
 
-    print "Kept as " newid " in .memory/MEMORY.md." (enf != "" ? " Guard: " enf "." : "") (old ? " It replaces " E_id[old] ", now in the archive." : "") (at ? " The line in CLAUDE.md was replaced in place." : "") said HINT
+    print "Kept as " newid " in .memory/MEMORY.md." (enf != "" ? " Guard: " enf "." : "") (old ? " It replaces " E_id[old] ", now in the archive." : "") (at ? " The line in CLAUDE.md was replaced in place." : "") said
 }
 
 # Does a new text update an old one? The same sentence around another literal ("Run tests with `npm test`" ->
@@ -176,7 +175,8 @@ function norm_scope(v,   n, a, i, item, out) {
 
 # "merged <branch>", "tag <name>", "date YYYY-MM-DD", "exists <path>", "gone <path>", "session", or free text
 # (free text ends only when someone says so), or none. A branch name is bound to a real branch when exactly one
-# fits. Free text that names a branch is kept as written, with a hint that code could check it.
+# fits. Free text that names a local branch is refused unless it is in double quotes: if the rule ends on that
+# branch's merge, code should check it.
 function norm_until(v,   a, n, w, br) {
     gsub(/`/, "", v); v = trim(v)
     if (v == "" || tolower(v) == "none") return ""
@@ -185,7 +185,12 @@ function norm_until(v,   a, n, w, br) {
     if (w == "date") { if (a[2] !~ /^[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]$/) { refuse("Until: date needs YYYY-MM-DD."); return "" } return "date " a[2] }
     if (w == "merged" && n >= 2) { br = find_branch(a[2]); return br != "" ? br : "merged `" a[2] "`" }
     if ((w == "tag" || w == "exists" || w == "gone") && n >= 2) return w " `" a[2] "`"
-    if ((br = find_branch(v)) != "") { split(br, a, "`"); HINT = " Its end condition names the branch `" a[2] "`: if it ends when that branch is merged, send it again with `Until: merged " a[2] "` and `Supersedes: <its id>`, so code can check it." }
+    if (v ~ /^".*"$/) return substr(v, 2, length(v) - 2)
+    if ((br = find_branch(v)) != "") {
+        split(br, a, "`")
+        refuse("the end condition names the branch `" a[2] "`. If the rule ends when that branch is merged, write `Until: merged " a[2] "`, so code ends it by itself. If it ends on something else, put the condition in double quotes.")
+        return ""
+    }
     return v
 }
 
