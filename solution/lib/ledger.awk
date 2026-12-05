@@ -123,3 +123,13 @@ function next_id(prefix, archive,   k, n, max, line) {
     close(archive)
     return prefix (max + 1)
 }
+
+# One line that tells an entry: what, why, until when, how it is enforced, and where it came from.
+function tell(k,   s) {
+    s = "- " E_id[k] ": " E_title[k]
+    if (field(k, "why") != "") s = s " Why: " field(k, "why")
+    if (field(k, "until") != "") s = s " Until: " field(k, "until") "."
+    if (enforcement(k)) s = s " [" (ENF_LEVEL == "block" ? "blocked" : "guarded") ": " ENF_KIND " `" ENF_PAT "`]"
+    if (field(k, "came from") != "") s = s " (from: " cut(field(k, "came from"), 200) ")"
+    return cut(s, 700)
+}

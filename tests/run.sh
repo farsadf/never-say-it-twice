@@ -9,6 +9,8 @@ trap 'rm -rf "$T"' EXIT
 NL='
 '
 TAB=$(printf '\t')
+GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t      # for the scratch git projects
+export GIT_AUTHOR_NAME GIT_AUTHOR_EMAIL GIT_COMMITTER_NAME GIT_COMMITTER_EMAIL
 pass=0; fail=0
 ok() {
     if [ "$2" = "$3" ]; then pass=$((pass + 1)); else

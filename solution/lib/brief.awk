@@ -46,27 +46,17 @@ function howto(   bin) {
         (bin != "" ? "- If `nsit` is not found, call it as: sh \"" bin "\"\n" : "")
 }
 
-# One line per entry: what, why, until when, how it is enforced, and where it came from.
-function entry_line(k,   s) {
-    s = "- " E_id[k] ": " E_title[k]
-    if (field(k, "why") != "") s = s " Why: " field(k, "why")
-    if (field(k, "until") != "") s = s " Until: " field(k, "until") "."
-    if (enforcement(k)) s = s " [" (ENF_LEVEL == "block" ? "blocked" : "guarded") ": " ENF_KIND " `" ENF_PAT "`]"
-    if (field(k, "came from") != "") s = s " (from: " cut(field(k, "came from"), 200) ")"
-    return cut(s, 700)
-}
-
 function section(title, what, blocks_only,   k, body, more, is_block) {
     body = ""; more = 0
     for (k = EN; k >= 1; k--) {
         if (kind(k) != what) continue
         is_block = (enforcement(k) && ENF_LEVEL == "block") ? 1 : 0
         if (what == "rule" && is_block != blocks_only) continue
-        if (field(k, "status") ~ /^unreviewed/) { unreviewed = unreviewed entry_line(k) "\n"; continue }
+        if (field(k, "status") ~ /^unreviewed/) { unreviewed = unreviewed tell(k) "\n"; continue }
         if (scope(k) != "all") { scoped++; continue }
         if (field(k, "written in") != "") continue                        # CLAUDE.md already says it
         if (length(out) + length(body) > budget) { more++; continue }
-        body = body entry_line(k) "\n"
+        body = body tell(k) "\n"
     }
     if (body != "") out = out "\n## " title "\n" body
     if (more) out = out "- (" more " more: `nsit list`)\n"

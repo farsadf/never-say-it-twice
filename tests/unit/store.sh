@@ -1,8 +1,6 @@
 # The store, driven through the real `nsit` command in a scratch git project.
 
 P=$T/store; mkdir -p "$P"
-GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
-export GIT_AUTHOR_NAME GIT_AUTHOR_EMAIL GIT_COMMITTER_NAME GIT_COMMITTER_EMAIL
 (
     cd "$P" && git init -q -b main && printf '# Demo\n\n- Run tests with `npm test`\n- Keep functions small\n' > CLAUDE.md
     printf 'PAYMENT_KEY=%s\n' "live_4455667788" > .env
