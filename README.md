@@ -20,7 +20,7 @@ Needs macOS or Linux, git and Claude Code. If `awk` were missing, every hook pri
 
 | Job | What happens |
 |---|---|
-| Remember what was agreed, and why | When you state a rule, a decision or a correction, Claude records it with one command. An entry without a reason, a source and a scope is refused. If Claude forgets, the sentence is kept at the end of the turn in your own words, marked `unreviewed`. |
+| Remember what was agreed, and why | When you state a rule, a decision or a correction, Claude records it with one command. An entry without a reason, a source and a scope is refused. If Claude forgets, or tries and fails, the sentence is kept at the end of the turn in your own words, marked `unreviewed`. |
 | Know when a rule stops applying | A rule can carry an end condition: a branch merged, a tag, a date, a path that exists or is gone, the end of the session. Code checks it at session start and again at the moment the rule would block something. "We launched yesterday" ends a rule that was waiting for the launch. A rule follows its folder through a rename and ends when the folder is deleted. |
 | Apply a rule only where it belongs | Every entry is scoped: whole project, path globs, or a kind of task. Path rules are not in the session brief. They come up the first time a matching file is read or changed, and task rules when a message is about that task. If Claude starts reading the whole memory file to be thorough, it is stopped once and pointed to a lookup, so a folder rule does not leak into other work. |
 | Learn from what went wrong | A failed command is paired with the command that then worked. The lesson is kept as failing command, error, working command and reason. From then on the failing command is stopped with the fix named, until the lesson is ended. A lesson that only code paired, and nobody reviewed, stops the command once per session. |
@@ -59,7 +59,7 @@ Claude does the judging; plain code does everything that has to hold every time.
 
 - **Session start.** The hook ends entries whose condition has come true, follows renamed paths, removes duplicates, and prints a short brief: how to record things, the rules for the whole project, lessons, decisions. The brief is ranked and capped in size.
 - **Your message.** The hook brings up entries for the task or path the message names. It points out a sentence that sounds like a lasting instruction ("from now on", "never", "we agreed", "it is X now") and the kept line it seems to replace.
-- **Before a tool runs.** Guards are checked, path rules are delivered on first touch, a command with a known lesson is stopped with the fix named, and a write that would put a secret into `CLAUDE.md` is refused. A call to the plugin's own tool is approved, so recording works with no permission grants.
+- **Before a tool runs.** Guards are checked, path rules are delivered on first touch, a command with a known lesson is stopped with the fix named, and a write that would put a secret into `CLAUDE.md` is refused. A call to the plugin's own tool is approved, so recording works with no permission grants; a call that joins it to other commands is sent back to be split.
 - **After a command.** Failures are noted with their key error line and paired with the command that then worked.
 - **End of turn.** What Claude was pointed to and did not record is kept by code. This hook never blocks, so your answer stays the last message.
 
@@ -115,17 +115,21 @@ None. The plugin calls no model and opens no connection. It runs `git` only to r
 - Spotting an instruction in a message is done with English word lists. In another language Claude still records what you say; only the code-only fallback is weaker.
 - A remark kept by code is your sentence as you wrote it, marked `unreviewed`, until Claude or you word it better.
 - Lines already in `CLAUDE.md` are enforced only in the narrowest shape: a prohibition of one backticked command or path with no condition attached.
-- Developed and tested on macOS (system awk, bash 3.2 as `sh`, and dash). The code keeps to POSIX `sh` and the common subset of awk.
+- The real-session scenarios were run on macOS only. On Linux the unit tests pass (see Tests); no full session was run there.
 
 ## Tests
 
 ```
-sh tests/run.sh
+sh tests/run.sh       39 checks, no model calls, a few seconds
+sh tests/matrix.sh    the same under every shell and awk below (the containers need Docker)
+sh tests/e2e.sh       real headless sessions; this spends model usage
 ```
 
-35 table-driven checks, no model calls: JSON in and out, the command reader and matchers, the scrubber, the store, and every hook driven with the input shapes Claude Code sends. Each test says why it exists.
+`tests/run.sh` is table-driven: JSON in and out, the command reader and matchers, the scrubber, the store, and every hook driven with the input shapes Claude Code sends. Each test says why it exists. It passes on macOS (system awk; bash 3.2 as `sh`; dash) and in Linux containers: Debian (dash, mawk 1.3.4), Ubuntu 18.04 (dash, mawk 1.3.3, git 2.17), Alpine (ash, busybox awk) and Debian with gawk. It also passes when the plugin and the temp folder have spaces in their paths.
 
-Beyond that, each of the six jobs was run as real headless sessions (several sessions in one project, only this plugin loaded, as `./try-plugin` does) on the smallest Claude model.
+`tests/e2e.sh` runs the jobs as real sessions in a throwaway project: several sessions per scenario, only this plugin loaded (the flags `./try-plugin` uses), on the smallest Claude model because that is the hardest test. It checks what was kept and what really happened on disk. The rule from the brief is kept with its reason, source, scope and end condition, stays out of a task elsewhere, stops the edit in a later session and lifts after a real merge. A failed command is not run again. An outdated `CLAUDE.md` line is replaced in place. A forbidden push does not reach the remote. A key given in chat is in nothing the plugin kept. One more scenario runs six sessions in one folder and checks what is left at the end.
+
+Every scenario was run three times in a row, as the scoring does, and then three times again on the fixed code: 30 of 33 checks passed, then 31 of 33. Each miss was read in its transcript and its cause fixed in code, not by rewording a prompt: the agent read the whole memory file in an unrelated task, left out the guard, ran a command again that a lesson had named, and once fumbled the tool call so that a rule was lost. After those fixes the full set, with the six-session project, passed 15 of 15 on Haiku and 14 of 15 on Sonnet. That last miss (a `CLAUDE.md` line left contradicting a new rule) was fixed as well, and its scenario passed when run again. A model is not deterministic: these runs show what holds, not that nothing can slip.
 
 ## Layout
 
