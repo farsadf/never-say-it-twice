@@ -80,10 +80,11 @@ function seg_text(s,   x, t) { t = ""; for (x = 1; x <= SEG[s, 0]; x++) t = t (x
 # The memory tool. A call that is nothing else (an echo of the exit status beside it is fine) needs no
 # permission prompt; a command substitution anywhere shows up as one more command, so it cannot ride along.
 # Wherever the tool appears, two things are the person's call and not the agent's: lifting a block, and
-# ending a rule whose condition code can check. Returns 1 when the call is decided here.
+# ending a rule whose condition code can check. Their call is shown by quoting their words, which must stand
+# in a message they wrote in this session. Returns 1 when the call is decided here.
 function memory_tool(cmd,   s, r, x, prog, verb, used, id, u, k, ok, only) {
     if (SH_FAIL) return 0
-    ok = ((getline l < (scratch "/unblock-ok")) > 0); close(scratch "/unblock-ok"); used = 0; only = 1
+    used = 0; only = 1
     for (r = 1; r <= RED_N; r++) if (RED_OP[r] != "<<<" && RED_FILE[r] != "/dev/null" && !(index(RED_OP[r], "&") && RED_FILE[r] ~ /^[0-9]$/)) only = 0
     for (s = 1; s <= SEG_N; s++) {
         prog = SEG[s, 1]; x = 2
@@ -93,15 +94,16 @@ function memory_tool(cmd,   s, r, x, prog, verb, used, id, u, k, ok, only) {
         if (SEG[s, x - 1] != "nsit" && SEG[s, x - 1] != bin) only = 0          # some other file that is called nsit
         verb = SEG[s, x]; used = 1
         id = SEG[s, x + 1]; u = (id in BY_ID) ? field(BY_ID[id], "until") : ""
+        ok = person_quoted(s, x, cmd)
         if (verb == "end" && !ok && checkable(u)) {          # an empty branch looks merged to `git branch --merged`
             if (!(id in CHECKED)) { check = id; return 1 }
-            deny = id " holds until: " u ". " unmet(u) " The rule lifts by itself when it does; only the person can end it earlier."
+            deny = id " holds until: " u ". " unmet(u) " The rule lifts by itself when it does. Only the person can end it earlier: quote the words of theirs that say so, `nsit end " id " \"<their words>\"`."
             return 1
         }
         for (k = 1; k <= EN && !ok; k++) {
             if (!enforcement(k) || ENF_LEVEL != "block") continue
-            if ((verb == "unblock" && id == E_id[k]) || (field(k, "until") == "" && ((verb == "end" && id == E_id[k]) || (verb == "remember" && index(cmd, "upersedes: " E_id[k]))))) {
-                deny = E_id[k] " is a block the person set. Only they can lift it: ask them, do not work around it."
+            if (((verb == "unblock" || verb == "end") && id == E_id[k]) || (verb == "remember" && index(cmd, "upersedes: " E_id[k]))) {
+                deny = E_id[k] " is a block the person set. Only they can lift it. Quote the words of theirs, from this conversation, that say so: `nsit " (verb == "remember" ? "end" : verb) " " E_id[k] " \"<their words>\"`. If they have not said it, ask them; do not work around it."
                 return 1
             }
         }
@@ -112,6 +114,24 @@ function memory_tool(cmd,   s, r, x, prog, verb, used, id, u, k, ok, only) {
     deny = ALONE
     return 1
 }
+
+# Does this call quote the person? The words after the entry id, or any double-quoted part of the command,
+# count when they have 6 bytes or more and stand in one of the messages the person wrote in this session.
+function person_quoted(s, x, cmd,   f, l, i, t, rest, a, b) {
+    if (!SAID_READ) { f = scratch "/said"; SAID_READ = 1; while ((getline l < f) > 0) SAID = SAID "\n" l; close(f) }
+    if (SAID == "") return 0
+    t = ""; for (i = x + 2; i <= SEG[s, 0]; i++) t = t " " SEG[s, i]
+    if (in_said(t)) return 1
+    rest = cmd
+    while ((a = index(rest, "\"")) > 0) {
+        rest = substr(rest, a + 1); b = index(rest, "\""); if (!b) break
+        if (in_said(substr(rest, 1, b - 1))) return 1
+        rest = substr(rest, b + 1)
+    }
+    return 0
+}
+
+function in_said(t) { t = said_form(t); gsub(/^[ .,;:!?]+|[ .,;:!?]+$/, "", t); return length(t) >= 6 && index(SAID, t) > 0 }
 
 # Beside the memory tool these change nothing: an echo of the exit status, `cat <<EOF |` in front, `| head -5` behind.
 function harmless(s,   p, x) {
@@ -147,8 +167,6 @@ function file_tool(tool,   p, k, text, key) {
 
 # --- shared ------------------------------------------------------------------------------------------------
 
-# Can code tell whether this end condition has come true?
-function checkable(u) { return u ~ /^(merged|tag|date|exists|gone) / }
 function unmet(u) {
     return "That was checked just now and has not happened" (index(u, ", 0 ahead)") ? " (the branch had no commits of its own when the rule was made, so `git branch --merged` lists it already; it counts once its work is merged)" : "") "."
 }

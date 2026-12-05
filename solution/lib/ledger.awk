@@ -134,3 +134,6 @@ function tell(k,   s) {
     if (field(k, "came from") != "") s = s " (from: " cut(field(k, "came from"), 200) ")"
     return cut(s, 700)
 }
+
+# Can code tell whether this end condition has come true? ("session" ends with the session, also by code.)
+function checkable(u) { return u ~ /^(merged|tag|date|exists|gone) / }

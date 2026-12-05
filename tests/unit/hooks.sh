@@ -60,35 +60,29 @@ ok "the agent cannot end the rule early; the block lifts by itself once the bran
 ok "a CLAUDE.md line that forbids one command is enforced as written" "1 deny" \
    "$(grep -c 'Enforced: warn run `yarn install`' "$M") $(verdict "$(pre Bash command 'yarn install')")"
 
-# Why: "I told you" is the moment a reminder has failed; from then on it must be a block, not another reminder.
-tell "I told you not to install with npm, and you did it again." >/dev/null
-ok "a complaint turns the warned rule into a block" "1" "$(grep -c 'Enforced: block run `npm install|i|add`' "$M")"
-
-# Why: a rule for one kind of task must stay out of every other task.
+# Why: the plugin must work in any language. Code brings up what a message names and leaves the reading to Claude;
+# it keeps nothing from the wording, and the person's words it saves for this session carry no secret.
 keep <<'IN'
 Rule: Bump the version in package.json before tagging
 Why: the publish job reads the version from the tag
 Came from: the user, "always bump the version first when we release"
-Applies to: task: release
+Applies to: task: release, släpp
 Until: we launch v2
+Enforce: none
 Supersedes: none
 IN
-ok "a task rule comes up for that task only" "none context" "$(verdict "$(tell 'fix the typo in the footer')") $(verdict "$(tell 'prepare the next release')")"
+says() { case $1 in *"$2"*) printf %s "$3" ;; esac; }
+sv=$(tell "Inför släppet: från och med nu ska nyckeln live_4455667788 aldrig skrivas till loggen.")
+stop
+ok "a Swedish message gets the memory check and the entry for its task; code keeps nothing from it, saves no secret" "check entry 0 0" \
+   "$(says "$sv" "Memory check" check) $(says "$sv" "Bump the version" entry) $(grep -c 'loggen' "$M") $(grep -c live_4455667788 "$(scratch_dir "$SID")/said")"
 
-# Why: a rule must end when the person says its condition is met, even if the agent does nothing about it.
-tell "Good news, we launched v2 yesterday." >/dev/null; stop
-ok "a rule ends when the person says its condition is met" "0 1" "$(grep -c 'Bump the version' "$M") $(grep -c 'Ended: .*we launched v2 yesterday' "$P/.memory/ARCHIVE.md")"
-
-# Why: what the person agreed must survive an agent that forgets to record it, or tries and fails, and never carry a secret.
-tell "From now on keep the payment key live_4455667788 out of the logs because the logs are shipped to a vendor." >/dev/null
-pre Bash command 'nsit remember --help' >/dev/null; stop
-ok "an unrecorded remark is kept in the person's words, without the secret" "1 1 0" \
-   "$(grep -c 'Came from: the user, in chat: "From now on keep the payment key' "$M") $(grep -c 'Why: the logs are shipped to a vendor' "$M") $(grep -c 'live_4455667788' "$M")"
-
-# Why: what the agent did record must not be kept a second time in other words.
-tell "From now on write the changelog entry before the code." >/dev/null
-hook PostToolUse "{\"session_id\":\"$SID\",\"cwd\":\"$P\",\"tool_name\":\"Bash\",\"tool_input\":{\"command\":\"nsit remember\"},\"tool_response\":{\"stdout\":\"Kept as R9 in .memory/MEMORY.md.\"}}" >/dev/null; stop
-ok "a remark the agent recorded is not kept again by code" "0" "$(grep -c changelog "$M")"
+# Why: lifting a block is the person's call, in whatever language they speak; the agent cannot invent their words.
+( cd "$P" && sh "$NSIT_HOME/bin/nsit" block R2 >/dev/null )
+invented=$(verdict "$(pre Bash command 'nsit unblock R2 \"the user said npm is fine now\"')")
+tell "Okej, du får använda npm install igen." >/dev/null
+ok "a block is lifted only with words the person really wrote" "deny allow" \
+   "$invented $(verdict "$(pre Bash command 'nsit unblock R2 \"du får använda npm install igen\"')")"
 
 # Why: a failure is only learned from if the fix is kept; next time the failing command must not be tried blind.
 ran PostToolUseFailure "npm run build" 'Exit code 127\nsh: tsc: command not found'

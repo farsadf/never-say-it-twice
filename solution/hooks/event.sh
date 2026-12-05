@@ -21,16 +21,16 @@ export NSIT_ROOT NSIT_STORE NSIT_SCRATCH NSIT_BIN NSIT_AGENT NSIT_CWD NSIT_CWD_A
 lib() { awk -f "$L/json.awk" -f "$L/scrub.awk" -f "$L/shlex.awk" -f "$L/match.awk" -f "$L/ledger.awk" -f "$L/scratch.awk" -f "$L/$1" ${2:+"$2"}; }
 say() { awk -f "$L/json.awk" -f "$L/emit.awk"; }            # stdin: text for the session's context
 
-# Housekeeping on what is kept: scrub it at rest, drop duplicate lines, adopt enforceable lines of CLAUDE.md.
+# Housekeeping on what is kept: scrub it at rest, drop duplicate lines.
 # Leaves no empty folder behind in a project that has nothing kept.
 tidy() { with_lock store tidy </dev/null; rmdir "$NSIT_STORE" 2>/dev/null; [ -f "$M" ] && ensure_pointer; }
 
-# The end of a turn: keep what the agent was pointed to and did not record itself. Never blocks, prints nothing.
+# The end of a turn: keep the lesson code paired (a command failed, then another worked) if the agent did not
+# record one itself. Never blocks, prints nothing.
 settle() {
     P=$NSIT_SCRATCH/pending
     if [ -s "$P" ]; then
         did=$NL$(cat "$NSIT_SCRATCH/recorded" 2>/dev/null)$NL; all=$NL$(cat "$P")$NL
-        case $all in *[Mm]erge*) NSIT_BRANCHES=$(branch_info); export NSIT_BRANCHES ;; esac
         while IFS="$TAB" read -r verb rest; do
             case $did in *"$NL$verb$NL"*) continue ;; esac
             case $verb in
@@ -38,8 +38,6 @@ settle() {
                     failed=${rest#Failed: }
                     case $all in *"${NL}unlearn$TAB${failed%%"$TAB"*}$NL"*) continue ;; esac     # it worked unchanged later
                     printf '%s\n' "$rest" | tr '\t' '\n' | with_lock store add ;;
-                remember) printf '%s\n' "$rest" | tr '\t' '\n' | with_lock store add ;;
-                end) with_lock store end "${rest%%"$TAB"*}" "${rest#*"$TAB"}" </dev/null ;;
             esac
         done < "$P" >/dev/null
     fi
@@ -59,11 +57,7 @@ case $event in
 
     UserPromptSubmit)
         rm -f "$NSIT_SCRATCH/recorded"
-        res=$(printf '%s\n' "$fields" | lib prompt.awk)
-        printf '%s\n' "$res" | while read -r verb id; do
-            [ "$verb" = BLOCK ] && with_lock store level "$id" block </dev/null >/dev/null
-        done
-        printf '%s\n' "${res%%"$NL"*}" ;;
+        printf '%s\n' "$fields" | lib prompt.awk ;;
 
     PreToolUse)
         [ -f "$M" ] || case $input in *nsit*|*CLAUDE*|*.claude/rules*) ;; *) exit 0 ;; esac
