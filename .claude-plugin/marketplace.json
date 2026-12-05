@@ -1,5 +1,6 @@
 {
   "name": "never-say-it-twice",
+  "metadata": { "description": "A project memory for Claude Code, in plain shell." },
   "owner": { "name": "Farsad Fakhim", "url": "https://github.com/farsadf" },
   "plugins": [
     {

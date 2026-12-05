@@ -22,10 +22,10 @@ Needs macOS or Linux, git and Claude Code. If `awk` were missing, every hook pri
 |---|---|
 | Remember what was agreed, and why | When you state a rule, a decision or a correction, Claude records it with one command. An entry without a reason, a source and a scope is refused. If Claude forgets, the sentence is kept at the end of the turn in your own words, marked `unreviewed`. |
 | Know when a rule stops applying | A rule can carry an end condition: a branch merged, a tag, a date, a path that exists or is gone, the end of the session. Code checks it at session start and again at the moment the rule would block something. "We launched yesterday" ends a rule that was waiting for the launch. A rule follows its folder through a rename and ends when the folder is deleted. |
-| Apply a rule only where it belongs | Every entry is scoped: whole project, path globs, or a kind of task. Path rules are not in the session brief. They come up the first time a matching file is read or changed, and task rules when a message is about that task. |
-| Learn from what went wrong | A failed command is paired with the command that then worked. The lesson is kept as failing command, error, working command and reason. Next session the failing command is stopped once, with the fix named. |
+| Apply a rule only where it belongs | Every entry is scoped: whole project, path globs, or a kind of task. Path rules are not in the session brief. They come up the first time a matching file is read or changed, and task rules when a message is about that task. If Claude starts reading the whole memory file to be thorough, it is stopped once and pointed to a lookup, so a folder rule does not leak into other work. |
+| Learn from what went wrong | A failed command is paired with the command that then worked. The lesson is kept as failing command, error, working command and reason. From then on the failing command is stopped with the fix named, until the lesson is ended. |
 | Keep the instructions clean | A new entry must say what it supersedes. An outdated line in `CLAUDE.md` is replaced where it stands, not contradicted by a second line. Repeats add nothing. Exact duplicate lines are removed. |
-| Stop a rule being broken again | A rule can be enforced on a command (`npm install`) or on paths (`src/pages/pricing/**`). A warned rule is stopped and counted; the second breach, or "I told you", makes it a hard block that names the rule, the reason and who set it. Only your words lift a block. |
+| Stop a rule being broken again | A rule can be enforced on a command (`npm install`) or on paths (`src/pages/pricing/**`). A warned rule is stopped and counted; the second breach, or "I told you", makes it a hard block that names the rule, the reason and who set it. A folder rule that plainly says hands off is guarded even when Claude forgets to ask for it. Only your words lift a block. |
 
 The example from the challenge brief runs end to end. "Leave the pricing page alone until the redesign is merged" becomes:
 
@@ -59,7 +59,7 @@ Claude does the judging; plain code does everything that has to hold every time.
 
 - **Session start.** The hook ends entries whose condition has come true, follows renamed paths, removes duplicates, and prints a short brief: how to record things, the rules for the whole project, lessons, decisions. The brief is ranked and capped in size.
 - **Your message.** The hook brings up entries for the task or path the message names. It points out a sentence that sounds like a lasting instruction ("from now on", "never", "we agreed", "it is X now") and the kept line it seems to replace.
-- **Before a tool runs.** Guards are checked, path rules are delivered on first touch, a command with a known lesson is stopped once, and a write that would put a secret into `CLAUDE.md` is refused. A call to the plugin's own tool is approved, so recording works with no permission grants.
+- **Before a tool runs.** Guards are checked, path rules are delivered on first touch, a command with a known lesson is stopped with the fix named, and a write that would put a secret into `CLAUDE.md` is refused. A call to the plugin's own tool is approved, so recording works with no permission grants.
 - **After a command.** Failures are noted with their key error line and paired with the command that then worked.
 - **End of turn.** What Claude was pointed to and did not record is kept by code. This hook never blocks, so your answer stays the last message.
 
@@ -138,7 +138,7 @@ solution/
   bin/nsit             the memory tool
   lib/                 awk and sh: JSON, command reader, matchers, scrubber, ledger, store, brief, prompts, failures
   skills/memory/       the recording protocol as a skill
-tests/                 runner and unit tests
+tests/                 runner, unit tests, the shell and awk matrix, the real-session scenarios
 ```
 
 MIT licensed.
