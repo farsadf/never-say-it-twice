@@ -77,6 +77,7 @@ function add(   k, what, title, prefix, sec, missing, why, from, applies, until,
     until = norm_until(IN["until"]); if (rc) return
     enf = norm_enforce(IN["enforce"], applies); if (rc) return
     if (enf == "" && what == "rule" && (s = narrow_guard(title)) != "") enf = norm_enforce("warn " s, applies)
+    if (from ~ /^["\047]/) from = "the user, in chat: " from                # a bare quote: say whose words they are
     if (from !~ /[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]/) from = from " (recorded " today ")"
     title = cut(title, 240)
 

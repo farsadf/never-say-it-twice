@@ -49,6 +49,7 @@ settle() {
 
 case $event in
     SessionStart)
+        [ -x "$NSIT_BIN" ] || chmod +x "$NSIT_BIN" 2>/dev/null         # a copy that lost its mode bits
         case $src in startup|clear) new=new ;; *) new="" ;; esac
         notices=$(expire $new; tidy)
         NSIT_MODE=brief NSIT_NOTICES=$notices lib brief.awk "$M" | say ;;

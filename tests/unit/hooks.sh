@@ -42,8 +42,8 @@ ok "an edit in a blocked folder is stopped, also through the shell" "deny deny n
    "$(verdict "$(pre Write file_path "$P/src/pages/pricing/index.tsx")") $(verdict "$(pre Bash command 'echo hi > src/pages/pricing/a.tsx')") $(verdict "$(pre Write file_path "$P/src/app.ts")")"
 
 # Why: the memory tool must work with no permission grants, without becoming a way to run anything else.
-ok "only a lone nsit call is approved" "allow none" \
-   "$(verdict "$(pre Bash command 'nsit list')") $(verdict "$(pre Bash command 'nsit list; touch x')")"
+ok "the memory tool is approved alone or with an echo beside it, never with another command" "allow allow none" \
+   "$(verdict "$(pre Bash command 'nsit list')") $(verdict "$(pre Bash command 'nsit list; echo \"exit: $?\"')") $(verdict "$(pre Bash command 'nsit list; touch x')")"
 
 # Why: a guard that fires on the words inside a commit message is the "dumb grep" this plugin must not be.
 quoted=$(verdict "$(pre Bash command 'git commit -m \"stop using npm install\"')")

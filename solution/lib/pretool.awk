@@ -66,23 +66,30 @@ function bash(cmd,   k, s, x, i, hit, level, p) {
 
 function seg_text(s,   x, t) { t = ""; for (x = 1; x <= SEG[s, 0]; x++) t = t (x > 1 ? "\034" : "") SEG[s, x]; return t }
 
-# Is this exactly one call of the memory tool, with nothing riding along? Then it needs no permission prompt.
-# Lifting a block is the person's call: the tool is refused unless they asked for it in this session.
-function memory_tool(cmd,   x, verb, k, ok) {
-    if (SEG_N != 1 || SH_FAIL || SH_DYN || RED_N > 0 || !SEG_BARE[1]) return 0
-    x = 2
-    if (SEG[1, 1] == "sh" && SEG[1, 2] == bin) x = 3
-    else if (SEG[1, 1] != "nsit" && SEG[1, 1] != bin) return 0
-    verb = SEG[1, x]
-    ok = ((getline l < (scratch "/unblock-ok")) > 0); close(scratch "/unblock-ok")
-    for (k = 1; k <= EN && !ok; k++) {
-        if (!enforcement(k) || ENF_LEVEL != "block") continue
-        if ((verb == "unblock" && SEG[1, x + 1] == E_id[k]) || (field(k, "until") == "" && ((verb == "end" && SEG[1, x + 1] == E_id[k]) || (verb == "remember" && index(cmd, "upersedes: " E_id[k]))))) {
-            deny = E_id[k] " is a block the person set. Only they can lift it: ask them, do not work around it."
-            return 1
+# Is this the memory tool and nothing that matters besides (an echo of the exit status is fine)? Then it needs
+# no permission prompt. A command substitution anywhere shows up as one more command, so it cannot ride along.
+# Lifting a block is the person's call: the tool is refused unless there was a sign of it in their words.
+function memory_tool(cmd,   s, r, x, prog, verb, verbs, k, ok) {
+    if (SH_FAIL) return 0
+    for (r = 1; r <= RED_N; r++) if (RED_OP[r] != "<<<" && RED_FILE[r] != "/dev/null" && !(index(RED_OP[r], "&") && RED_FILE[r] ~ /^[0-9]$/)) return 0
+    ok = ((getline l < (scratch "/unblock-ok")) > 0); close(scratch "/unblock-ok"); verbs = ""
+    for (s = 1; s <= SEG_N; s++) {
+        prog = SEG[s, 1]; x = 2
+        if (!SEG_BARE[s]) return 0
+        if (prog == "echo" || prog == "printf" || prog == "true" || prog == ":") continue
+        if (prog == "sh" && SEG[s, 2] == bin) x = 3
+        else if (prog != "nsit" && prog != bin) return 0
+        verb = SEG[s, x]; verbs = verbs verb "\n"
+        for (k = 1; k <= EN && !ok; k++) {
+            if (!enforcement(k) || ENF_LEVEL != "block") continue
+            if ((verb == "unblock" && SEG[s, x + 1] == E_id[k]) || (field(k, "until") == "" && ((verb == "end" && SEG[s, x + 1] == E_id[k]) || (verb == "remember" && index(cmd, "upersedes: " E_id[k]))))) {
+                deny = E_id[k] " is a block the person set. Only they can lift it: ask them, do not work around it."
+                return 1
+            }
         }
     }
-    jot("recorded", verb)
+    if (verbs == "") return 0
+    printf "%s", verbs >> (scratch "/recorded"); close(scratch "/recorded")
     allow = 1
     return 1
 }

@@ -29,6 +29,7 @@ function shlex(cmd,   q) {
     if (length(cmd) > 200000) { SH_FAIL = 1; return }
     sx_q[++sx_qn] = cmd
     for (q = 1; q <= sx_qn && q <= 64; q++) sx_scan(sx_q[q])
+    if (sx_qn > 64) SH_FAIL = 1                                   # more nesting than is read: treat as unparsed
 }
 
 function basename(p,   n, a) { n = split(p, a, "/"); return a[n] }
