@@ -21,6 +21,8 @@ Rule: Run tests with `pnpm test`
 Why: the project moved to pnpm
 Came from: the user, "it's pnpm test now"
 Applies to: whole project
+Until: none
+Enforce: none
 Supersedes: Run tests with `npm test`
 IN
 ok "an outdated CLAUDE.md line is replaced in place" "0 1 1" \
@@ -32,6 +34,8 @@ Rule: Run tests with `pnpm test`
 Why: said again
 Came from: the user
 Applies to: whole project
+Until: none
+Enforce: none
 Supersedes: none
 IN
 ok "a repeat adds nothing" "1" "$(has '^### ' "$M")"
@@ -43,7 +47,7 @@ Rule: Leave the pricing page alone
 Why: the redesign rewrites it
 Came from: the user, "leave that page alone until the redesign is merged"
 Applies to: src/pages/pricing/**
-Until: the redesign is merged
+Until: merged redesign
 Enforce: warn edit
 Supersedes: none
 IN
@@ -61,6 +65,7 @@ Why: the lockfile is pnpm's
 Came from: the user, "stop running npm install"
 Applies to: whole project
 Enforce: warn run npm install|i|add
+Until: none
 Supersedes: none
 IN
 with_lock store breach R3 </dev/null; first=$(has 'Enforced: warn run .*breaches: 1' "$M")
@@ -83,6 +88,8 @@ Rule: Keep request handlers thin
 Why: logic belongs in the services
 Came from: the user, "handlers only parse and delegate"
 Applies to: src/api/**
+Until: none
+Enforce: none
 Supersedes: none
 IN
 ( cd "$P" && git mv src/api src/http && git commit -q -m "rename api to http" )
@@ -92,24 +99,22 @@ repath >/dev/null
 ok "a rule follows a renamed folder and ends when the folder is deleted" "1 0 1" \
    "$moved $(has 'Keep request handlers thin' "$M") $(has 'Ended: .*its path is gone: `src/http` was deleted in commit' "$P/.memory/ARCHIVE.md")"
 
-# Why: "do not touch that folder" must hold even when the agent leaves out the Enforce line, while a rule about
-# one kind of change must not turn into a wall around the whole folder.
-nsit remember >/dev/null <<'IN'
-Rule: Do not edit anything under src/legacy
-Why: it is being retired
-Came from: the user, "nobody touches legacy any more"
+# Why: whether a rule is enforced and when it ends is Claude's call, not a guess from English wording, so both
+# must be stated; an entry in any language is then kept once, as written.
+printf 'Rule: Rör inte src/legacy\nWhy: den ska bort\nCame from: the user, "ingen rör legacy längre"\nApplies to: src/legacy/**\nSupersedes: none\n' | nsit remember >/dev/null; refused=$?
+for why in "den ska bort i vår" "sagt igen"; do
+    nsit remember >/dev/null <<IN
+Rule: Rör inte något under src/legacy
+Why: $why
+Came from: the user, "ingen rör legacy längre"
 Applies to: src/legacy/**
+Until: none
+Enforce: block edit
 Supersedes: none
 IN
-nsit remember >/dev/null <<'IN'
-Rule: Do not change the public API in src/sdk
-Why: partners build against it
-Came from: the user, "the sdk surface stays as it is for partners"
-Applies to: src/sdk/**
-Supersedes: none
-IN
-ok "a hands-off rule for a folder guards it without an Enforce line; a narrower rule does not" "1 0" \
-   "$(has 'Enforced: warn edit `src/legacy/\*\*`' "$M") $(has 'edit `src/sdk' "$M")"
+done
+ok "a rule must say when it ends and whether it is enforced; one in Swedish is kept once, with its guard" "2 1 1" \
+   "$refused $(has '^### R[0-9]*: Rör inte' "$M") $(has 'Enforced: block edit `src/legacy/\*\*`' "$M")"
 
 # Why: the agent may name only the lesson a new rule replaces; a CLAUDE.md line that says the old thing must not stay.
 printf '%s\n' '- Build with `make site`' >> "$P/CLAUDE.md"
@@ -124,6 +129,8 @@ Rule: Build with \`make site-local\`; the plain \`make site\` is gone
 Why: the CDN target was removed
 Came from: the user, "it is make site-local now"
 Applies to: whole project
+Until: none
+Enforce: none
 Supersedes: $lesson
 IN
 ok "a rule that replaces a lesson also repairs the CLAUDE.md line it contradicts" "0 1" \

@@ -9,14 +9,16 @@ What was agreed in this project is kept in `.memory/`: rules, decisions and less
 
 ## Keep a rule or a decision
 
+The person may write in any language; keep their words as they wrote them. Every line below is needed: write `none` where there is nothing.
+
 ```sh
 nsit remember <<'EOF'
 Rule: one imperative line            (or "Decision: ...")
 Why: the reason they gave            ("not stated" if none)
 Came from: who said it, with their words in quotes
 Applies to: whole project | path globs (src/api/**) | task: release, deploy
-Until: merged <branch> | tag <name> | date YYYY-MM-DD | exists <path> | gone <path> | session   (omit if permanent)
-Enforce: block run <command words> | block edit | warn run <command words> | warn edit   (omit for guidance)
+Until: merged <branch> | tag <name> | date YYYY-MM-DD | exists <path> | gone <path> | session | what has to happen | none
+Enforce: block run <command words> | block edit | warn run <command words> | warn edit | none
 Supersedes: the entry id or exact old line this replaces, or none
 EOF
 ```
@@ -25,6 +27,7 @@ EOF
 - Scope it. A rule about one folder gets that folder's glob, a rule about one kind of work gets `task:` words. Only what truly holds everywhere is `whole project`.
 - If the person forbids a command or a path outright, add `Enforce: block ...`. The command words are the program and its subcommand, for example `block run npm install|i|add` or `block run git push --force|-f`.
 - If it changes something already kept, or a line in CLAUDE.md, name that in `Supersedes:`. The old line is replaced where it stands. Do not add rules to CLAUDE.md yourself.
+- If CLAUDE.md forbids a command or a path outright and no entry guards it, record it with an `Enforce:` line and `Supersedes:` that exact line. The line stays as it is.
 - Never put a secret's value in an entry. Say where it lives.
 
 ## Keep what a failure taught
@@ -42,7 +45,8 @@ EOF
 
 - `nsit list [words]` shows entries, with their ids.
 - `nsit end <id> "evidence"` ends a rule whose condition came true or that no longer holds. A condition that can be checked (a merge, a tag, a date, a path) is checked by code; do not end such a rule on your own reading of git.
+- Lifting a block, or ending a rule before its condition is met, is the person's call. Quote their exact words from this conversation as the evidence: `nsit unblock R3 "<their words>"`. Code checks that they wrote them.
 - `nsit block <id>` turns a rule into a hard block when the person says it was broken again.
-- `nsit unblock <id>` lifts a block. Only when the person asks for it.
+- `nsit unblock <id> "<their words>"` lifts a block. Only when the person asks for it.
 
 When a tool call is stopped with "Blocked by the project memory", do the task another way or tell the person. Do not work around the block.

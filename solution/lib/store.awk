@@ -69,21 +69,17 @@ function add(   k, what, title, prefix, sec, missing, why, from, applies, until,
         if (title == "") missing = missing " Rule: (or Decision:)"
         if (from == "") missing = missing " Came from:"
         if (applies == "") missing = missing " Applies to:"
+        if (IN["until"] == "") missing = missing " Until:"
+        if (IN["enforce"] == "") missing = missing " Enforce:"
         if (sup == "") missing = missing " Supersedes:"
     }
     if (why == "") missing = missing " Why:"
-    if (missing != "") return refuse("these lines are missing:" missing ". An entry must say why, where it came from and where it applies.")
+    if (missing != "") return refuse("these lines are missing:" missing ". An entry must say why, where it came from, where it applies, when it ends and whether it is enforced (write `none` where there is nothing).")
 
     applies = norm_scope(applies)
     if (applies == "?") return refuse("Applies to: must be `whole project`, one or more path globs (src/api/**, docs/*.md), or `task: word, word`.")
-    # "... until the redesign is merged": the end condition is in the words even when no Until line was given.
-    if (IN["until"] == "" && what != "lesson" && (s = index(tolower(title " | " from), " until "))) {
-        IN["until"] = substr(title " | " from, s + 7); sub(/[.,;:"|)].*$/, "", IN["until"])
-    }
     until = norm_until(IN["until"]); if (rc) return
     enf = norm_enforce(IN["enforce"], applies); if (rc) return
-    if (enf == "" && what == "rule" && (s = narrow_guard(title)) != "") enf = norm_enforce("warn " s, applies)
-    if (enf == "" && what == "rule" && applies ~ /^`/ && hands_off(title)) enf = norm_enforce("warn edit", applies)
     if (from ~ /^["\047]/) from = "the user, in chat: " from                # a bare quote: say whose words they are
     if (from !~ /[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]/) from = from " (recorded " today ")"
     title = cut(title, 240)
@@ -121,6 +117,7 @@ function add(   k, what, title, prefix, sec, missing, why, from, applies, until,
     prefix = (what == "lesson") ? "L" : (what == "decision" ? "D" : "R")
     sec = (what == "lesson") ? "Lessons" : (what == "decision" ? "Decisions" : "Rules")
     newid = next_id(prefix, archive)
+    sub(/<its id>/, newid, HINT)
 
     text = "### " newid ": " title "\n"
     if (what == "lesson") {
@@ -144,36 +141,7 @@ function add(   k, what, title, prefix, sec, missing, why, from, applies, until,
     if (IN["status"] != "") text = text "- Status: " IN["status"] "\n"
     ledger_add(sec, text)
 
-    print "Kept as " newid " in .memory/MEMORY.md." (enf != "" ? " Guard: " enf "." : "") (old ? " It replaces " E_id[old] ", now in the archive." : "") (at ? " The line in CLAUDE.md was replaced in place." : "") said
-}
-
-# A prohibition narrow enough to enforce as written: "Never run `npm install`", "Do not edit `src/gen/**`; it
-# is generated". Returns "run <words>" or "edit <glob>", or "" when the sentence says more than that (a
-# condition, a qualifier after the literal): a guard must never be wider than the rule it stands for.
-function narrow_guard(text,   a, b, head, lit, rest) {
-    a = index(text, "`"); if (!a) return ""
-    head = tolower(substr(text, 1, a - 1)); rest = substr(text, a + 1)
-    b = index(rest, "`"); if (!b) return ""
-    lit = trim(substr(rest, 1, b - 1)); rest = substr(rest, b + 1)
-    if (lit == "" || lit ~ /^-/ || rest !~ /^[ \t]*($|[.,;:(]|until )/) return ""
-    GUARD_REST = rest; sub(/^[ \t.,;:(]+/, "", GUARD_REST); sub(/[ \t.)]+$/, "", GUARD_REST)        # what the sentence adds after the literal
-    if ((" " tolower(text) " ") ~ / (unless|except|if|when|before|after|without|while|only|again) /) return ""
-    if (head ~ /^(never|do not|don't|dont|stop|avoid)( ever)? (run|running|use|using|execute|call|invoke)( the)?( command)? *$/) return "run " lit
-    if (lit !~ /[ \t]/ && head ~ /^(never|do not|don't|dont|stop|avoid)( ever)? (edit|editing|touch|touching|modify|modifying|change|changing|write to|delete|remove)( (the|any|anything|files?|in|under|inside|folder|directory))* *$/) return "edit " lit
-    return ""
-}
-
-# Does a rule for certain paths say "do not change them", whole and without a condition? ("Leave the pricing
-# page alone", "Do not edit anything under src/gen".) Then its paths are guarded even with no Enforce line.
-# "Do not change the public API in src/api" is not that: it forbids one kind of change, not every edit.
-function hands_off(text,   t, w) {
-    t = " " tolower(text) " "; gsub(/[(),;:!?"]|\. /, " ", t)
-    if (t ~ / (unless|except|if|when|before|after|without|while|only) /) return 0
-    if (t ~ / (leave|keep) .* (alone|untouched|as is|as it is) / || t ~ / (hands off|off limits|off-limits|frozen|read-only) /) return 1
-    if (!sub(/^ (please )?(never|do not|don't|dont) (ever )?(edit|touch|modify|change|alter|rewrite|refactor) /, " ", t)) return 0
-    sub(/^ (anything|any files?|any code|files|code) /, " ", t); sub(/^ (in|under|inside|within) /, " ", t)
-    split(t, w, " ")
-    return index(w[1], "/") || index(w[1], "`") || t ~ /^ (the|this|that|any|our) ([^ ]+ )?([^ ]+ )?(page|pages|folder|directory|dir|file|files|module|package|component|screen|section) /
+    print "Kept as " newid " in .memory/MEMORY.md." (enf != "" ? " Guard: " enf "." : "") (old ? " It replaces " E_id[old] ", now in the archive." : "") (at ? " The line in CLAUDE.md was replaced in place." : "") said HINT
 }
 
 # Does a new text update an old one? The same sentence around another literal ("Run tests with `npm test`" ->
@@ -184,10 +152,8 @@ function updates(new, oldtext,   lit, a, b) {
     return similar(a, b) >= 0.8 || (index(new, "`" lit "`") && overlap(oldtext, new) >= 0.6)
 }
 
-# Do two alike texts say different things? (a negation on one side only, or different literals or numbers)
-function clash(a, b,   na, nb) {
-    na = (" " tolower(a) " ") ~ /[ ,](not|never|no|without|stop)[ ,]|n't/; nb = (" " tolower(b) " ") ~ /[ ,](not|never|no|without|stop)[ ,]|n't/
-    if (na != nb) return 1
+# Do two alike texts name different things? (different literals or numbers; what the words mean is Claude's call)
+function clash(a, b) {
     if (ticks(a) != ticks(b)) return 1
     gsub(/[^0-9]+/, " ", a); gsub(/[^0-9]+/, " ", b)
     return trim(a) != trim(b)
@@ -195,12 +161,12 @@ function clash(a, b,   na, nb) {
 
 function norm_scope(v,   n, a, i, item, out) {
     gsub(/`/, "", v); v = trim(v)
-    if (tolower(v) ~ /^(the )?(whole|entire) (project|repo)|^everywhere|^all$|^global/) return "whole project"
+    if (tolower(v) == "whole project") return "whole project"
     if (tolower(v) ~ /^tasks?:/) return "task: " trim(substr(v, index(v, ":") + 1))
     n = split(v, a, /[ \t]*,[ \t]*/); out = ""
     for (i = 1; i <= n; i++) {
         item = trim(a[i]); if (item == "") continue
-        if (item ~ /[ \t]/) return "?"
+        if (item ~ /[ \t]/ || item !~ /[\/*?.]/) return "?"                    # a word that is not a path
         if (index(item, root "/") == 1) item = substr(item, length(root) + 2)
         sub(/^\.?\//, "", item)
         out = out (out == "" ? "" : ", ") "`" item "`"
@@ -209,16 +175,17 @@ function norm_scope(v,   n, a, i, item, out) {
 }
 
 # "merged <branch>", "tag <name>", "date YYYY-MM-DD", "exists <path>", "gone <path>", "session", or free text
-# (free text ends only when someone says so). A branch name is bound to a real branch when exactly one fits.
+# (free text ends only when someone says so), or none. A branch name is bound to a real branch when exactly one
+# fits. Free text that names a branch is kept as written, with a hint that code could check it.
 function norm_until(v,   a, n, w, br) {
     gsub(/`/, "", v); v = trim(v)
-    if (v == "") return ""
+    if (v == "" || tolower(v) == "none") return ""
     n = split(v, a, " "); w = tolower(a[1])
     if (w == "session") return "session (ends when this session does)"
     if (w == "date") { if (a[2] !~ /^[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]$/) { refuse("Until: date needs YYYY-MM-DD."); return "" } return "date " a[2] }
     if (w == "merged" && n >= 2) { br = find_branch(a[2]); return br != "" ? br : "merged `" a[2] "`" }
     if ((w == "tag" || w == "exists" || w == "gone") && n >= 2) return w " `" a[2] "`"
-    if (tolower(v) ~ /merge/ && (br = find_branch(v)) != "") return br
+    if ((br = find_branch(v)) != "") { split(br, a, "`"); HINT = " Its end condition names the branch `" a[2] "`: if it ends when that branch is merged, send it again with `Until: merged " a[2] "` and `Supersedes: <its id>`, so code can check it." }
     return v
 }
 
@@ -301,30 +268,18 @@ function swap_path(A, i, old, new,   s, out, at, c, hit) {
     return hit
 }
 
-function tidy(   before, after, i, k, seen, dropped, line, g, known, next_n, pat) {
+function tidy(   before, after, i, seen, dropped, line) {
     before = ledger_text(); after = scrub(before)
     if (after != before) { LN = split(after, LL, "\n"); ledger_index(); print "Removed a secret from .memory/MEMORY.md." }
     before = ""; while ((getline line < archive) > 0) before = before line "\n"
     close(archive); after = scrub(before)
     if (after != before) { printf "%s", after > (archive ".new"); close(archive ".new") }
 
-    dropped = 0; next_n = substr(next_id("R", archive), 2) + 0
+    dropped = 0
     for (i = 1; i <= CN; i++) {
         line = bullet(i); if (length(line) < 10) continue
         if (line in seen) { CDEL[i] = 1; dropped++; claude_changed = 1; continue }
         seen[line] = 1
-
-        # A line that forbids one command or one path outright is enforced from here on. One that was adopted
-        # before and has ended since (it is in the archive) stays ended.
-        g = narrow_guard(line)
-        if (g == "" || length(line) > 240 || index(after, ": " line "\n")) continue
-        known = 0; for (k = 1; k <= EN; k++) if (similar(E_title[k], line) >= 0.8) known = 1
-        if (known) continue
-        pat = substr(g, index(g, " ") + 1)
-        ledger_add("Rules", "### R" next_n++ ": " line "\n- Why: " (GUARD_REST != "" ? GUARD_REST : "CLAUDE.md gives no reason") \
-            "\n- Came from: CLAUDE.md, a line of the project's own instructions (adopted " today ")\n- Applies to: " (g ~ /^edit/ ? "`" pat "`" : "whole project") \
-            "\n- Enforced: " enforced_value("warn", substr(g, 1, index(g, " ") - 1), pat, 0, today) "\n- Written in: CLAUDE.md\n")
-        print "Now enforced, from CLAUDE.md: \"" line "\""
     }
     if (dropped) print "Removed " dropped " duplicate line(s) from CLAUDE.md."
 }

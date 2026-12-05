@@ -18,7 +18,7 @@ Rule: Leave the pricing page alone
 Why: the redesign rewrites it
 Came from: the user, "leave that page alone until the redesign is merged"
 Applies to: src/pages/pricing/**
-Until: the redesign is merged
+Until: merged redesign
 Enforce: block edit
 Supersedes: none
 IN
@@ -28,6 +28,7 @@ Why: the lockfile is pnpm's
 Came from: the user, "stop running npm install"
 Applies to: whole project
 Enforce: warn run npm install|i|add
+Until: none
 Supersedes: none
 IN
 
@@ -55,10 +56,6 @@ early=$(verdict "$(pre Bash command 'nsit end R1 \"git branch --merged lists red
 ( cd "$P" && git checkout -q redesign && echo x > page.txt && git add page.txt && git commit -q -m "redesign work" && git checkout -q main && git merge -q --no-ff redesign -m "Merge branch redesign" )
 ok "the agent cannot end the rule early; the block lifts by itself once the branch is merged" "deny none 1" \
    "$early $(verdict "$(pre Write file_path "$P/src/pages/pricing/index.tsx")") $(grep -c 'Ended: .*branch `redesign` is merged' "$P/.memory/ARCHIVE.md")"
-
-# Why: a rule that lives in CLAUDE.md and keeps being broken needs a guard too, without anyone restating it.
-ok "a CLAUDE.md line that forbids one command is enforced as written" "1 deny" \
-   "$(grep -c 'Enforced: warn run `yarn install`' "$M") $(verdict "$(pre Bash command 'yarn install')")"
 
 # Why: the plugin must work in any language. Code brings up what a message names and leaves the reading to Claude;
 # it keeps nothing from the wording, and the person's words it saves for this session carry no secret.

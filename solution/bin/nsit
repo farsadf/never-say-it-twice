@@ -13,8 +13,8 @@ Rule: one imperative line            (or "Decision: ...")
 Why: the reason given                ("not stated" if none was)
 Came from: who said it, with their words in quotes
 Applies to: whole project | path globs (src/api/**, docs/*.md) | task: release, deploy
-Until: merged <branch> | tag <name> | date YYYY-MM-DD | exists <path> | gone <path> | session   (omit if permanent)
-Enforce: block run <command words> | block edit [glob] | warn run ... | warn edit [glob]   (omit for guidance)
+Until: merged <branch> | tag <name> | date YYYY-MM-DD | exists <path> | gone <path> | session | free text | none
+Enforce: block run <command words> | block edit [glob] | warn run ... | warn edit [glob] | none
 Supersedes: the entry id or exact old line this replaces, or none
 EOF
 
@@ -27,7 +27,7 @@ EOF
 
 nsit end <id> <evidence>   a rule's condition came true, or it no longer holds
 nsit block <id>            the rule keeps being broken: enforce it
-nsit unblock <id>          lift a block (only when the person asks)
+nsit unblock <id> <words>  lift a block: only with the person's own words, quoted
 nsit list [words]          show entries
 USAGE
 }
@@ -37,7 +37,7 @@ case " $* " in *" --help "*|*" -h "*) usage; exit 0 ;; esac
 case $op in
     remember|learn)
         body=$(cat)
-        case $body in *[Mm]erge*) NSIT_BRANCHES=$(branch_info); export NSIT_BRANCHES ;; esac
+        NSIT_BRANCHES=$(branch_info); export NSIT_BRANCHES
         printf '%s\n' "$body" | with_lock store add && ensure_pointer ;;
     end)
         id=${1:-}; [ $# -gt 0 ] && shift

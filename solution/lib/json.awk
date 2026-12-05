@@ -70,7 +70,7 @@ function trim(s) { sub(/^[ \t\r]+/, "", s); sub(/[ \t\r]+$/, "", s); return s }
 function words(s, W,   n, a, i, c) {
     s = tolower(s); gsub(/[^a-z0-9\200-\377]+/, " ", s)
     n = split(s, a, " "); c = 0
-    for (i = 1; i <= n; i++) if (length(a[i]) > 2 && !(a[i] in STOP) && !(a[i] in W)) { W[a[i]] = 1; c++ }
+    for (i = 1; i <= n; i++) if (length(a[i]) > 2 && !(a[i] in W)) { W[a[i]] = 1; c++ }
     return c
 }
 
@@ -80,11 +80,6 @@ function overlap(a, b,   A, B, w, n, hit) {
     if (n == 0) return 0
     for (w in A) if (w in B) hit++
     return hit / n
-}
-
-BEGIN {
-    split("the and for that this with from have has are was were not but you your our can will its use using when then than into over them they been should would could about there their what which while also only just some any all", _stop, " ")
-    for (_i in _stop) STOP[_stop[_i]] = 1
 }
 
 # How alike two short texts are: shared words over all words (0..1).
