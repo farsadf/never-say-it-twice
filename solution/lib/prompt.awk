@@ -135,8 +135,10 @@ function say_keep(   i, s, l, strong, noted, first, k, known, at, rule, why, u, 
     for (i = 1; i <= NS && noted < 3; i++) {
         s = trim(S[i]); l = " " tolower(s) " "; gsub(/[.,;:!()"]/, " ", l)      # same length as s: positions carry over
         if (length(s) < 12 || length(s) > 400 || index(s, "?")) continue
-        strong = l ~ /from now on|going forward|from here on|in (the )?future|we('ve| have)? (agreed|decided)|i('ve| have)? decided|let's agree|remember (that|to|this)|keep in mind|(don't|do not) forget|for future reference|as a rule|leave .* alone|hands off|(don't|do not|never) touch|^ (never|always|do not ever|don't ever) |(don't|do not|never|nobody|no one) .* until /
-        if (!strong && l !~ / (always|never|must|mustn't|don't|do not|prefer|instead of|rather than|no longer|is now|are now|we use|we switched|we moved|we migrated|stop using|not allowed|only use|make sure|until|changed|renamed|replaced|deprecated|switched|now) /) continue
+        # Strong: wording that only makes sense for a lasting rule. These are kept by code if nobody records them.
+        # Weak ("remember to", "don't", "must"): often about this one task, so the agent is asked and code keeps nothing.
+        strong = l ~ /from now on|going forward|from here on|in (the )?future|we('ve| have)? (agreed|decided)|i('ve| have)? decided|let's agree|for future reference|as a rule|leave .* alone|hands off|(don't|do not|never) touch|^ (always|do not ever|don't ever) |^ never [^m]|(don't|do not|never|nobody|no one) .* until /
+        if (!strong && l !~ / (always|never|remember|keep in mind|must|mustn't|don't|do not|prefer|instead of|rather than|no longer|is now|are now|we use|we switched|we moved|we migrated|stop using|not allowed|only use|make sure|until|changed|renamed|replaced|deprecated|switched) / && l !~ / (is|are|it's|that's|we're) .* now /) continue
         known = 0; for (k = 1; k <= EN; k++) if (similar(s, E_title[k]) >= 0.8) known = 1
         if (known) continue
         if (first == "") first = s
