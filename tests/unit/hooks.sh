@@ -51,9 +51,10 @@ ok "a warned command is stopped and counted; the same words in quotes are not" "
    "$quoted $(verdict "$(pre Bash command 'cd app && npm i left-pad')") $(grep -c 'warn run .*breaches: 1' "$P/.memory/MEMORY.md")"
 
 # Why: a rule tied to a merge must be gone the moment the merge is real, not at the next session.
+early=$(verdict "$(pre Bash command 'nsit end R1 \"git branch --merged lists redesign\"')")     # an empty branch looks merged; it is not
 ( cd "$P" && git checkout -q redesign && echo x > page.txt && git add page.txt && git commit -q -m "redesign work" && git checkout -q main && git merge -q --no-ff redesign -m "Merge branch redesign" )
-ok "the block lifts by itself once the branch is merged" "none 1" \
-   "$(verdict "$(pre Write file_path "$P/src/pages/pricing/index.tsx")") $(grep -c 'Ended: .*branch `redesign` is merged' "$P/.memory/ARCHIVE.md")"
+ok "the agent cannot end the rule early; the block lifts by itself once the branch is merged" "deny none 1" \
+   "$early $(verdict "$(pre Write file_path "$P/src/pages/pricing/index.tsx")") $(grep -c 'Ended: .*branch `redesign` is merged' "$P/.memory/ARCHIVE.md")"
 
 # Why: a rule that lives in CLAUDE.md and keeps being broken needs a guard too, without anyone restating it.
 ok "a CLAUDE.md line that forbids one command is enforced as written" "1 deny" \

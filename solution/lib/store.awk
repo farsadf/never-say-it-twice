@@ -217,7 +217,13 @@ function norm_enforce(v, applies,   a, n, pat) {
 
 # --- other changes -----------------------------------------------------------------------------------------
 
-function need(id) { if (id in BY_ID) return BY_ID[id]; refuse("there is no entry " id "."); return 0 }
+function need(id,   line, gone) {
+    if (id in BY_ID) return BY_ID[id]
+    while ((getline line < archive) > 0) if (index(line, "### " id ": ") == 1) gone = 1
+    close(archive)
+    refuse(gone ? id " has ended already; it is in .memory/ARCHIVE.md." : "there is no entry " id ".")
+    return 0
+}
 
 function end_entry(id, why,   k, at) {
     k = need(id); if (!k) return

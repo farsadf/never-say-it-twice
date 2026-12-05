@@ -13,6 +13,7 @@ END {
     n = split(ENVIRON["NSIT_CHECKED"], a, " "); for (i = 1; i <= n; i++) CHECKED[a[i]] = 1
     ledger_load(ROOT "/.memory/MEMORY.md")
 
+    HANDS_OFF = "The project memory in .memory/ is changed with the `nsit` tool, not by hand: nsit remember, nsit learn, nsit end <id> \"evidence\". (`nsit help` shows all of it.)"
     tool = F["tool_name"]
     if (tool == "Bash") bash(jdec(F["tool_input.command"]))
     else file_tool(tool)
@@ -38,6 +39,7 @@ function bash(cmd,   k, s, x, i, hit, level, p) {
     shlex(cmd)
     if (memory_tool(cmd)) return
     write_targets(CWD)
+    for (i = 1; i <= WT_N; i++) if (WT[i] ~ /^\.memory(\/|$)/) { deny = HANDS_OFF; return }
 
     for (level = 1; level <= 2; level++)                          # hard blocks first, then warnings
         for (k = 1; k <= EN; k++) {
@@ -69,7 +71,7 @@ function seg_text(s,   x, t) { t = ""; for (x = 1; x <= SEG[s, 0]; x++) t = t (x
 # Is this the memory tool and nothing that matters besides (an echo of the exit status is fine)? Then it needs
 # no permission prompt. A command substitution anywhere shows up as one more command, so it cannot ride along.
 # Lifting a block is the person's call: the tool is refused unless there was a sign of it in their words.
-function memory_tool(cmd,   s, r, x, prog, verb, verbs, k, ok) {
+function memory_tool(cmd,   s, r, x, prog, verb, verbs, id, u, k, ok) {
     if (SH_FAIL) return 0
     for (r = 1; r <= RED_N; r++) if (RED_OP[r] != "<<<" && RED_FILE[r] != "/dev/null" && !(index(RED_OP[r], "&") && RED_FILE[r] ~ /^[0-9]$/)) return 0
     ok = ((getline l < (scratch "/unblock-ok")) > 0); close(scratch "/unblock-ok"); verbs = ""
@@ -80,6 +82,14 @@ function memory_tool(cmd,   s, r, x, prog, verb, verbs, k, ok) {
         if (prog == "sh" && SEG[s, 2] == bin) x = 3
         else if (prog != "nsit" && prog != bin) return 0
         verb = SEG[s, x]; verbs = verbs verb "\n"
+        # An end condition that code can check is checked by code. The agent's own reading of git does not
+        # end the rule (an empty branch looks merged to `git branch --merged`); the person's word does.
+        id = SEG[s, x + 1]; u = (id in BY_ID) ? field(BY_ID[id], "until") : ""
+        if (verb == "end" && !ok && checkable(u)) {
+            if (!(id in CHECKED)) { check = id; return 1 }
+            deny = id " holds until: " u ". " unmet(u) " The rule lifts by itself when it does; only the person can end it earlier."
+            return 1
+        }
         for (k = 1; k <= EN && !ok; k++) {
             if (!enforcement(k) || ENF_LEVEL != "block") continue
             if ((verb == "unblock" && SEG[s, x + 1] == E_id[k]) || (field(k, "until") == "" && ((verb == "end" && SEG[s, x + 1] == E_id[k]) || (verb == "remember" && index(cmd, "upersedes: " E_id[k]))))) {
@@ -104,8 +114,9 @@ function file_tool(tool,   p, k, text, key) {
         if (context != "") context = "Project memory for `" p "`:\n" context
         return
     }
-    # Nothing secret goes into the memory or the instruction files, whoever writes it.
-    if (p ~ /^\.memory\// || p ~ /(^|\/)CLAUDE(\.local)?\.md$/ || p ~ /^\.claude\/rules\//) {
+    if (p ~ /^\.memory(\/|$)/) { deny = HANDS_OFF; return }
+    # Nothing secret goes into the instruction files, whoever writes it.
+    if (p ~ /(^|\/)CLAUDE(\.local)?\.md$/ || p ~ /^\.claude\/rules\//) {
         scrub_init(); text = ""
         for (key in F) if (key ~ /^tool_input\.(content|new_string|new_source|edits\.[0-9]+\.new_string)$/) text = text jdec(F[key]) "\n"
         if (scrub(text) != text) { deny = "This would write a secret into " p ". Keep where a secret lives, never its value."; return }
@@ -117,13 +128,19 @@ function file_tool(tool,   p, k, text, key) {
 
 # --- shared ------------------------------------------------------------------------------------------------
 
+# Can code tell whether this end condition has come true?
+function checkable(u) { return u ~ /^(merged|tag|date|exists|gone) / }
+function unmet(u) {
+    return "That was checked just now and has not happened" (index(u, ", 0 ahead)") ? " (the branch had no commits of its own when the rule was made, so `git branch --merged` lists it already; it counts once its work is merged)" : "") "."
+}
+
 # An enforced entry matched. An entry with an end condition is verified by the caller first.
 function guard(k, loose,   u) {
     u = field(k, "until")
     if (u != "" && !(E_id[k] in CHECKED)) { check = E_id[k]; return }
     deny = (ENF_LEVEL == "block" || ENF_BREACHES > 0 ? "Blocked by the project memory, " : "Stopped by the project memory, ") E_id[k] ": " E_title[k] \
         "\nWhy: " field(k, "why") "\nFrom: " field(k, "came from")
-    if (u != "") deny = deny "\nIt holds until: " u ". If that has happened, run: nsit end " E_id[k] " \"<what shows it>\""
+    if (u != "") deny = deny "\nIt holds until: " u ". " (checkable(u) ? unmet(u) " The rule lifts by itself when it does." : "If that has happened, run: nsit end " E_id[k] " \"<what shows it>\"")
     if (ENF_LEVEL == "block") deny = deny "\nThis is enforced. Do the task another way; if the rule is wrong, tell the person, only they can lift it."
     else { breach = E_id[k]; deny = deny (ENF_BREACHES > 0 ? "\nIt was broken before, so it is now a hard block." : "\nThis attempt is counted. A second one turns the rule into a hard block.") }
     if (loose) deny = deny "\n(The command could not be parsed, so it was matched loosely.)"

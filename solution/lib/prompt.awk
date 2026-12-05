@@ -109,6 +109,7 @@ function say_over(   k, u, i, s, U, SW, w, hit) {
             for (w in U) if (has_word(SW, w)) hit = 1
             if (!hit) continue
             jot("pending", "end\t" E_id[k] "\tthe person said: \"" trim(S[i]) "\"")
+            jot("unblock-ok", E_id[k])                             # their word is enough to end it
             CTX = CTX E_id[k] " holds until: " field(k, "until") ". The person now says: \"" trim(S[i]) "\" If that means it has happened, end the rule before you go on: `nsit end " E_id[k] " \"<their words>\"`.\n" tell(k) "\n\n"
             break
         }
