@@ -7,6 +7,8 @@
 #
 # stdin: the hook input as fields. Output: the hook's JSON answer, or nothing.
 
+BEGIN { STATUS = "^(exit|exit code|exit status|rc|status|code)[ :=]+[0-9]+$" }      # a status line, as agents echo it
+
 { i = index($0, "\t"); F[substr($0, 1, i - 1)] = substr($0, i + 1) }
 
 END {
@@ -14,10 +16,16 @@ END {
     shlex(cmd); s = main_seg(); if (SH_FAIL || !s) exit
     prog = command_args(s, ARGS); if (prog == "nsit" || index(cmd, "/bin/nsit")) exit
     scrub_init(); full = cut(scrub(oneline(cmd)), 300); now = seg_plain(s); now = (now != "") ? scrub(now) : full
+    full = cut(scrub(purpose(full)), 300)
 
-    if (ENVIRON["NSIT_EVENT"] == "PostToolUseFailure") {
-        err = key_error(cut(jdec(F["error"]), 20000))
-        if (F["is_interrupt"] != "true" && err != "" && !index(err, "project memory")) jot("runs", "F\t" now "\t" err)
+    # Did it fail? Either the tool says so, or the command hid its status behind an echo ("exit: 1").
+    failed = (ENVIRON["NSIT_EVENT"] == "PostToolUseFailure")
+    text = failed ? jdec(F["error"]) : jdec(F["tool_response.stdout"]) "\n" jdec(F["tool_response.stderr"])
+    if (length(text) > 20000) { tail = substr(text, length(text) - 9999); text = substr(text, 1, 10000) substr(tail, index(tail, "\n")) }
+    n = split(text, a, "\n"); for (i = 1; i <= n; i++) if (tolower(trim(a[i])) ~ STATUS && a[i] ~ /[1-9]/) failed = 1
+    if (failed) {
+        err = key_error(text)
+        if (F["is_interrupt"] != "true" && F["tool_response.interrupted"] != "true" && err != "" && !index(err, "project memory")) jot("runs", "F\t" now "\t" err)
         exit
     }
 
@@ -33,6 +41,17 @@ END {
         print "{\"hookSpecificOutput\":{\"hookEventName\":\"PostToolUse\",\"additionalContext\":\"" jenc("Earlier in this session `" a[2] "` failed (" a[3] "). `" full "` just worked. If that is how it is done in this project, keep it now so the failure is not repeated:\n\nnsit learn <<'EOF'\nFailed: " a[2] "\nError: " a[3] "\nWorks: " full "\nWhy: what this says about how the project works\nEOF") "\"}}"
         exit
     }
+}
+
+# The command line without its plumbing: what is not cat, echo, tail and the like (cd stays), joined by &&.
+function purpose(full,   s, p, t, out) {
+    out = ""
+    for (s = 1; s <= SEG_N; s++) {
+        p = basename(SEG[s, 1]); if (SEG[s, 0] == 0 || ((p in SH_DULL) && p != "cd")) continue
+        t = seg_plain(s); if (t == "") return full
+        out = out (out == "" ? "" : " && ") t
+    }
+    return out
 }
 
 # The program of command s; its plain arguments (no options, no filler words) go into A.
@@ -54,7 +73,7 @@ function stands_in_for(failed,   s, fprog, FA, w, common, all) {
 function key_error(text,   n, a, i, l, last) {
     n = split(text, a, "\n"); last = ""
     for (i = 1; i <= n; i++) {
-        l = trim(a[i]); if (l == "" || l ~ /^Exit code [0-9]+$/) continue
+        l = trim(a[i]); if (l == "" || tolower(l) ~ STATUS) continue
         if (tolower(l) ~ /error|not found|no such|cannot|can't|could not|failed|denied|unknown|missing|invalid|unable|enoent|fatal|traceback|exception|refused/) return cut(scrub(l), 160)
         last = l
     }
