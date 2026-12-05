@@ -1,40 +1,42 @@
 # The one place where text is cleaned of secrets before it is kept. Nothing reaches disk without passing scrub().
 #
-#   scrub_init()  loads the values to hide: every value in the project's .env files (NSIT_ENVFILES, one path
-#                 per line) and secret-named environment variables. They live in memory only.
+#   scrub_init()  loads the values to hide: the values in the project's .env files (NSIT_ENVFILES, one path
+#                 per line) that are not also in a tracked file. They live in memory only.
 #   scrub(text)   returns text with those values and anything secret-shaped replaced by REDACTED.
 #
 # Lengths are checked in code: awk dialects disagree on {n,m}. Known values are compared as literal text.
 
 BEGIN { REDACTED = "[secret removed]" }
 
-function scrub_init(   n, files, i, f, line, eq, k, v) {
+function scrub_init(   n, files, i, f, line, v, P) {
     SECRET_N = 0
+    n = split(ENVIRON["NSIT_PUBLIC"], P, "\n"); for (i = 1; i <= n; i++) PUBLIC[P[i]] = 1
     n = split(ENVIRON["NSIT_ENVFILES"], files, "\n")
     for (i = 1; i <= n; i++) {
         f = files[i]; if (f == "") continue
-        while ((getline line < f) > 0) {
-            sub(/\r$/, "", line); sub(/^[ \t]*(export[ \t]+)?/, "", line)
-            eq = index(line, "="); if (eq < 2 || line ~ /^#/) continue
-            k = substr(line, 1, eq - 1); v = trim(substr(line, eq + 1))
-            if (v ~ /^".*"$/ || v ~ /^'.*'$/) v = substr(v, 2, length(v) - 2); else sub(/[ \t]+#.*$/, "", v)
-            secret_add(k, v)
-        }
+        while ((getline line < f) > 0) if ((v = env_value(line)) != "") secret_add(v)
         close(f)
     }
-    for (k in ENVIRON) if (secret_name(k)) secret_add(k, ENVIRON[k])
 }
 
-function secret_name(k) {
-    k = tolower(k)
-    return k ~ /passw|passphrase|(^|_)pass(_|$)|secret|token|api_?key|apikey|access_?key|private_?key|credential|dsn/
+# The value set on one line of a .env file, or "".
+function env_value(line,   eq) {
+    sub(/\r$/, "", line); sub(/^[ \t]*(export[ \t]+)?/, "", line)
+    eq = index(line, "="); if (eq < 2 || line ~ /^#/) return ""
+    line = trim(substr(line, eq + 1))
+    if (line ~ /^".*"$/ || line ~ /^'.*'$/) line = substr(line, 2, length(line) - 2); else sub(/[ \t]+#.*$/, "", line)
+    return line
 }
 
-# Keep a value if its name says secret, or if it is long and not a plain word or number.
-function secret_add(k, v,   classes, i, j) {
-    if (length(v) < 4 || v in SECRET_SEEN) return
-    classes = (v ~ /[a-z]/) + (v ~ /[A-Z]/) + (v ~ /[0-9]/) + (v ~ /[^A-Za-z0-9]/)
-    if (!secret_name(k) && (length(v) < 8 || classes < 2)) return
+# A .env value is a secret unless the same text stands in a file git tracks (NSIT_PUBLIC, see env_setup in
+# common.sh): a port or a mode name is in the project's own files, a password is not. Outside git, where that
+# cannot be asked, a value counts when it is long and not a plain word or number.
+function secret_add(v,   classes, i) {
+    if (length(v) < 4 || v in SECRET_SEEN || v in PUBLIC) return
+    if (ENVIRON["NSIT_TRACKED"] == "") {
+        classes = (v ~ /[a-z]/) + (v ~ /[A-Z]/) + (v ~ /[0-9]/) + (v ~ /[^A-Za-z0-9]/)
+        if (length(v) < 8 || classes < 2) return
+    }
     SECRET_SEEN[v] = 1
     for (i = ++SECRET_N; i > 1 && length(SECRET[i - 1]) < length(v); i--) SECRET[i] = SECRET[i - 1]    # longest first
     SECRET[i] = v
@@ -61,24 +63,12 @@ function scrub_pem(s,   a, b, e, rest) {
     return s
 }
 
-function scrub_line(s,   out, head, m, name, val, tok) {
+function scrub_line(s,   out, m, tok) {
     # credentials inside a URL: the user and password that stand before the host
     out = ""
     while (match(s, /[A-Za-z][A-Za-z0-9+.-]*:\/\/[^\/ \t@:"'`]+:[^\/ \t@"'`]+@/)) {
         m = substr(s, RSTART, RLENGTH)
         out = out substr(s, 1, RSTART - 1) substr(m, 1, index(m, "//") + 1) REDACTED "@"; s = substr(s, RSTART + RLENGTH)
-    }
-    s = out s
-
-    # name = value, name: value and "the password is value", when the name says secret
-    out = ""
-    while (match(s, /["'`]?[ \t]*([=:]|[ \t]is[ \t])[ \t]*["'`]?[^ \t"'`,;)]+/)) {
-        head = substr(s, 1, RSTART - 1); m = substr(s, RSTART, RLENGTH); s = substr(s, RSTART + RLENGTH)
-        name = head; sub(/^.*[^A-Za-z0-9_.-]/, "", name)
-        val = m; sub(/^["'`]?[ \t]*([=:]|[ \t]is[ \t])[ \t]*["'`]?/, "", val)
-        if (secret_name(name) && index(val, "[secret") != 1 && ((val ~ /[0-9]/ && length(val) >= 6) || length(val) >= 12))
-            m = substr(m, 1, length(m) - length(val)) REDACTED
-        out = out head m
     }
     s = out s
 

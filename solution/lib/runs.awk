@@ -10,7 +10,6 @@
 #
 # stdin: the hook input as fields. Output: the hook's JSON answer, or nothing.
 
-BEGIN { STATUS = "^(exit|exit code|exit status|rc|status|code)[ :=]+[0-9]+$" }      # a status line, lower-cased
 
 { i = index($0, "\t"); F[substr($0, 1, i - 1)] = substr($0, i + 1) }
 
@@ -31,11 +30,11 @@ END {
     cn = 0; last = 0
     for (s = 1; s <= SEG_N; s++) {
         p = basename(SEG[s, 1])
-        if (p == "echo" && index(SEG[s, 2] SEG[s, 3], "$?")) { if (last) CMD[++cn] = plain(last); last = 0 }
+        if (p == "echo" && status_echo(s)) { if (last) CMD[++cn] = plain(last); last = 0 }
         else if (SEG[s, 0] > 0 && !(p in SH_DULL) && p != "nsit") last = s
     }
     nl = split(text, LINE, "\n"); sn = 0; from = 1
-    for (i = 1; i <= nl; i++) if (tolower(trim(LINE[i])) ~ STATUS) { BAD[++sn] = (LINE[i] ~ /[1-9]/); ERR[sn] = key_error(from, i - 1); from = i + 1 }
+    for (i = 1; i <= nl; i++) if (is_status(LINE[i])) { BAD[++sn] = (STATUS_N + 0 != 0); ERR[sn] = key_error(from, i - 1); from = i + 1 }
 
     if (cn == 0 || cn != sn) {                                    # no status echoes, or they cannot be told apart:
         s = main_seg(); if (!s || basename(SEG[s, 1]) == "nsit") exit      # the call is one command with one outcome
@@ -99,10 +98,31 @@ function stands_in_for(failed, now,   s, prog, ARGS, fprog, FA, w, common, all) 
 }
 
 # The line among LINE[from..to] that says what went wrong: the first that names an error, else the last one.
+# An echo of the exit status: `echo "exit: $?"`. What it prints around the number is kept, so its lines can be
+# told in the output whatever words the agent chose.
+function status_echo(s,   x, t, at) {
+    t = ""; for (x = 2; x <= SEG[s, 0]; x++) if (t != "" || SEG[s, x] !~ /^-[neE]+$/) t = t (t != "" ? " " : "") SEG[s, x]
+    if (!(at = index(t, "$?"))) return 0
+    ST_PRE[++STN] = substr(t, 1, at - 1); ST_SUF[STN] = substr(t, at + 2)
+    sub(/^[ \t]+/, "", ST_PRE[STN]); sub(/[ \t]+$/, "", ST_SUF[STN])
+    return 1
+}
+
+function is_status(l,   k, n) {
+    l = trim(l)
+    for (k = 1; k <= STN; k++) {
+        if (index(l, ST_PRE[k]) != 1 || length(l) <= length(ST_PRE[k]) + length(ST_SUF[k])) continue
+        if (ST_SUF[k] != "" && substr(l, length(l) - length(ST_SUF[k]) + 1) != ST_SUF[k]) continue
+        n = substr(l, length(ST_PRE[k]) + 1, length(l) - length(ST_PRE[k]) - length(ST_SUF[k]))
+        if (n ~ /^[0-9]+$/) { STATUS_N = n; return 1 }
+    }
+    return 0
+}
+
 function key_error(from, to,   i, l, last) {
     last = ""
     for (i = from; i <= to; i++) {
-        l = trim(LINE[i]); if (l == "" || tolower(l) ~ STATUS) continue
+        l = trim(LINE[i]); if (l == "" || is_status(l)) continue
         if (tolower(l) ~ /error|not found|no such|cannot|can't|could not|failed|denied|unknown|missing|invalid|unable|enoent|fatal|traceback|exception|refused/) return cut(scrub(l), 160)
         last = l
     }

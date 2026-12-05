@@ -92,6 +92,12 @@ IN
 ok "a failure and its fix become a lesson: one paired by code stops the command once, a recorded one every time" "1 deny none deny deny" \
    "$(grep -c 'Works: `pnpm build`' "$M") $(verdict "$(pre Bash command 'cd . && npm run build')") $(verdict "$(pre Bash command 'npm run build')") $(verdict "$(pre Bash command 'make site')") $(verdict "$(pre Bash command 'make site')")"
 
+# Why: the agent hides a failure behind an echo of the exit status, in whatever words it picks; the failure and
+# the fix in the same call must still become a lesson.
+hook PostToolUse "{\"session_id\":\"$SID\",\"cwd\":\"$P\",\"tool_name\":\"Bash\",\"tool_input\":{\"command\":\"sh bygg.sh; echo \\\"slutkod: \$?\\\"; sh bygg.sh --lokal; echo \\\"slutkod: \$?\\\"\"},\"tool_response\":{\"stdout\":\"fel: nätverket saknas\\nslutkod: 1\\nklart\\nslutkod: 0\",\"stderr\":\"\"}}" >/dev/null; stop
+ok "a status the agent echoed in its own words is read, so a failure and its fix in one call become a lesson" "1" \
+   "$(grep -c 'Works: `sh bygg.sh --lokal`' "$M")"
+
 # Why: a rule for one folder leaks into every task if the agent reads the whole memory file to be thorough.
 ok "reading the memory files is stopped once and pointed to a lookup; git is left alone" "none deny none" \
    "$(verdict "$(pre Bash command 'git add .memory/MEMORY.md')") $(verdict "$(pre Bash command 'cat .memory/MEMORY.md')") $(verdict "$(pre Read file_path "$P/.memory/MEMORY.md")")"

@@ -15,8 +15,9 @@ EOF
 
 NSIT_ROOT=$(find_root "$cwd"); NSIT_STORE=$NSIT_ROOT/.memory; M=$NSIT_STORE/MEMORY.md
 NSIT_SCRATCH=$(scratch_dir "$sid"); NSIT_BIN=$NSIT_HOME/bin/nsit; NSIT_AGENT=${agent:-main}
-NSIT_CWD=$(cd "$cwd" && pwd -P); NSIT_CWD_AS_GIVEN=$cwd; NSIT_EVENT=$event; NSIT_ENVFILES=$(env_files)
-export NSIT_ROOT NSIT_STORE NSIT_SCRATCH NSIT_BIN NSIT_AGENT NSIT_CWD NSIT_CWD_AS_GIVEN NSIT_EVENT NSIT_ENVFILES
+NSIT_CWD=$(cd "$cwd" && pwd -P); NSIT_CWD_AS_GIVEN=$cwd; NSIT_EVENT=$event
+export NSIT_ROOT NSIT_STORE NSIT_SCRATCH NSIT_BIN NSIT_AGENT NSIT_CWD NSIT_CWD_AS_GIVEN NSIT_EVENT
+env_setup
 
 lib() { awk -f "$L/json.awk" -f "$L/scrub.awk" -f "$L/shlex.awk" -f "$L/match.awk" -f "$L/ledger.awk" -f "$L/scratch.awk" -f "$L/$1" ${2:+"$2"}; }
 say() { awk -f "$L/json.awk" -f "$L/emit.awk"; }            # stdin: text for the session's context

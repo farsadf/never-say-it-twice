@@ -64,6 +64,22 @@ env_files() {
     find "$NSIT_ROOT" -maxdepth 3 \( -name node_modules -o -name .git \) -prune -o -name '.env*' -type f -print 2>/dev/null | head -n 20
 }
 
+# The project's .env files, and those of their values that also stand in a file git tracks, which makes them
+# public (a port, a mode name). The values go to git on a pipe and only the public ones come back, so no
+# secret is written anywhere or passed as an argument. Sets and exports NSIT_ENVFILES, NSIT_PUBLIC and
+# NSIT_TRACKED (set when git could be asked). Done once per project and process.
+env_setup() {
+    [ "${NSIT_ENV_DONE:-}" = "$NSIT_ROOT" ] && return 0
+    NSIT_ENVFILES=$(env_files); NSIT_PUBLIC=""; NSIT_TRACKED=""
+    if [ -n "$NSIT_ENVFILES" ] && g rev-parse --git-dir >/dev/null; then
+        NSIT_TRACKED=1
+        NSIT_PUBLIC=$(printf '%s\n' "$NSIT_ENVFILES" | while IFS= read -r f; do cat "$f" 2>/dev/null; printf '\n'; done |
+            awk -f "$L/json.awk" -f "$L/scrub.awk" -f "$L/envvals.awk" |
+            g grep -h -o -F -f - -- . ':(exclude).env*' ':(exclude)**/.env*' | sort -u | head -c 65536)
+    fi
+    NSIT_ENV_DONE=$NSIT_ROOT; export NSIT_ENVFILES NSIT_PUBLIC NSIT_TRACKED NSIT_ENV_DONE
+}
+
 default_branch() {
     if db=$(g symbolic-ref --short -q refs/remotes/origin/HEAD); then printf '%s\n' "${db#origin/}"; return; fi
     for db in main master trunk develop; do
@@ -83,7 +99,8 @@ branch_info() {
 
 # One change to the store (see store.awk). stdin is passed through. Call it as: with_lock store <op> [id] [note]
 store() {
-    NSIT_OP=$1 NSIT_ID=${2:-} NSIT_NOTE=${3:-} NSIT_TODAY=$(today) NSIT_ENVFILES=$(env_files) NSIT_BRANCHES=${NSIT_BRANCHES:-} \
+    env_setup
+    NSIT_OP=$1 NSIT_ID=${2:-} NSIT_NOTE=${3:-} NSIT_TODAY=$(today) NSIT_BRANCHES=${NSIT_BRANCHES:-} \
         awk -f "$L/json.awk" -f "$L/scrub.awk" -f "$L/ledger.awk" -f "$L/store.awk"
     store_rc=$?
     for sf in "$NSIT_STORE/MEMORY.md" "$NSIT_STORE/ARCHIVE.md" "$NSIT_ROOT/CLAUDE.md"; do
@@ -118,10 +135,9 @@ until_met() {
                 tip=$(g rev-parse --short "refs/heads/$um")
                 case $1 in *"tip was $tip, 0 ahead"*) return 1 ;; esac     # an empty branch that has not moved
                 printf 'branch `%s` is merged into `%s` (at %s)\n' "$um" "$def" "$tip"
-            else                                         # the branch is gone: look for its merge in history
-                g log --since="$2 00:00" --format='%h %s' "$def" | NSIT_WORD=${um##*/} awk '
-                    { l = tolower($0) }
-                    index(l, "merge") && index(l, tolower(ENVIRON["NSIT_WORD"])) { print "merged in commit " $0; found = 1; exit }
+            else                                         # the branch is gone: look for a merge commit that names it
+                g log --merges --since="$2 00:00" --format='%h %s' "$def" | NSIT_WORD=${um##*/} awk '
+                    index(tolower($0), tolower(ENVIRON["NSIT_WORD"])) { print "merged in commit " $0; found = 1; exit }
                     END { exit !found }'
             fi ;;
         "tag "*)    g rev-parse -q --verify "refs/tags/$um" >/dev/null && printf 'tag `%s` exists\n' "$um" ;;

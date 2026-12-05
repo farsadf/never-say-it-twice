@@ -21,9 +21,13 @@ ok "key shapes, bearer tokens, url credentials, key blocks" \
    "$(printf 'a %s b %s c Bearer %s d https%s//bob:%s@host/x e %s f %s g' "sk""-$r32" "gh""p_$r32$r32" "$r32" ":" "$pw" "AK""IA0123456789ABCDEF" "$r32" | scrubbed)"
 ok "private key block across lines" "key: [secret removed] end" \
    "$(printf 'key: -----BEGIN RSA PRIV%s KEY-----\nMIIabc\ndef\n-----END RSA PRIV%s KEY----- end' ATE ATE | scrubbed)"
-ok "assignments and phrases with a secret name" \
-   'password: "[secret removed]" and the token is [secret removed], api_key=[secret removed]' \
-   "$(printf 'password: "%s" and the token is %s, api_key=%s' "$pw" "zx81-spectrum" "k9k9k9" | scrubbed)"
+# Why: no list of secret-sounding names, in any language. A short .env value is a secret unless the project's
+# tracked files hold the same text: a port or a mode name is there, a password is not.
+mkdir -p "$T/tracked"
+( cd "$T/tracked" && git init -q && printf 'port: 3000\nmode: development\n' > config.yml && git add config.yml && git commit -q -m init )
+printf 'PORT=3000\nNODE_ENV=development\nDB_LÖSEN=%s\n' "kaka42" > "$T/tracked/.env"
+ok "a short .env value is removed unless a tracked file holds it too" "port 3000, development, [secret removed]" \
+   "$(NSIT_ROOT=$T/tracked; env_setup; printf 'port 3000, development, %s' "kaka42" | awk -f "$L/json.awk" -f "$L/scrub.awk" -f "$T/scrub.awk")"
 
 # Why: scrubbing must not eat what a memory is made of: paths, commands, commit ids, ordinary sentences.
 plain='Use `pnpm test` in src/components/UserProfileCard2/index.tsx (commit 3f2a9c1e5b7d4f608192a3b4c5d6e7f8091a2b3c); the token is required: see docs/auth.md'
