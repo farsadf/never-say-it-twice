@@ -21,6 +21,7 @@ env_setup
 
 lib() { awk -f "$L/json.awk" -f "$L/scrub.awk" -f "$L/shlex.awk" -f "$L/match.awk" -f "$L/ledger.awk" -f "$L/scratch.awk" -f "$L/$1" ${2:+"$2"}; }
 say() { awk -f "$L/json.awk" -f "$L/emit.awk"; }            # stdin: text for the session's context
+CHECK_FIRST='{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Memory check first, once per message from the person. If their last message states a rule, decision, preference or correction that should hold beyond this task, or how something here fails and what gets past it, record it now with `nsit remember` (or `nsit learn`). If it holds nothing to keep, send this same call again: it goes through."}}'
 
 # Housekeeping on what is kept: scrub it at rest, drop duplicate lines.
 # Leaves no empty folder behind in a project that has nothing kept.
@@ -42,7 +43,7 @@ settle() {
             esac
         done < "$P" >/dev/null
     fi
-    rm -f "$P" "$NSIT_SCRATCH/recorded"
+    rm -f "$P" "$NSIT_SCRATCH/recorded" "$NSIT_SCRATCH/check"
     tidy >/dev/null
 }
 
@@ -58,9 +59,17 @@ case $event in
 
     UserPromptSubmit)
         rm -f "$NSIT_SCRATCH/recorded"
-        printf '%s\n' "$fields" | lib prompt.awk ;;
+        out=$(printf '%s\n' "$fields" | lib prompt.awk)
+        [ -n "$out" ] && : > "$NSIT_SCRATCH/check"          # a message from the person, not a system notice
+        printf '%s\n' "$out" ;;
 
     PreToolUse)
+        # The memory check, made unmissable: the first tool call after a message from the person is held once,
+        # unless it is the memory tool. Sending it again lets it through. A note alone gets skipped in long tasks.
+        if [ "$NSIT_AGENT" = main ] && [ -f "$NSIT_SCRATCH/check" ]; then
+            rm -f "$NSIT_SCRATCH/check"
+            case $input in *'"command":"nsit'*) ;; *) printf '%s\n' "$CHECK_FIRST"; exit 0 ;; esac
+        fi
         [ -f "$M" ] || case $input in *nsit*|*CLAUDE*|*.claude/rules*) ;; *) exit 0 ;; esac
         NSIT_CHECKED=""; export NSIT_CHECKED
         for try in 1 2 3; do

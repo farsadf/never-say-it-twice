@@ -102,4 +102,11 @@ ok "a status the agent echoed in its own words is read, so a failure and its fix
 ok "reading the memory files is stopped once and pointed to a lookup; git is left alone" "none deny none" \
    "$(verdict "$(pre Bash command 'git add .memory/MEMORY.md')") $(verdict "$(pre Bash command 'cat .memory/MEMORY.md')") $(verdict "$(pre Read file_path "$P/.memory/MEMORY.md")")"
 
+# Why: a note on every message gets skipped in a long task; the first step after a message must face the check.
+tell "Fix the header." >/dev/null
+first=$(verdict "$(pre Read file_path "$P/README.md")"); again=$(verdict "$(pre Read file_path "$P/README.md")")
+tell "Fix the footer." >/dev/null
+ok "the first tool call after a message is held once for the memory check; the call sent again and the memory tool go through" "deny none allow" \
+   "$first $again $(verdict "$(pre Bash command 'nsit list')")"
+
 hook SessionEnd "{\"session_id\":\"$SID\",\"cwd\":\"$P\"}"
