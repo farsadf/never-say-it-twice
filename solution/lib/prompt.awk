@@ -72,10 +72,11 @@ function say_check(   k, u, waiting, n) {
         u = field(k, "until"); if (u == "" || checkable(u) || u ~ /^session/) continue
         waiting = waiting "- " E_id[k] ": " E_title[k] " (until: " u ")\n"; n++
     }
-    CTX = CTX "Memory check, whatever language the person writes in. Before you start, decide if this message:\n" \
-        "- states a rule, decision, preference or correction that should hold beyond this task: record it with `nsit remember`;\n" \
+    CTX = CTX "Memory check, whatever language the person writes in. Do this first, before any other step of the work, " \
+        "however long or busy the message is. Decide if the person, in this message:\n" \
+        "- states a rule, decision, preference or correction that should hold beyond this task (a sentence inside a bigger request counts): record it with `nsit remember` now;\n" \
         "- says a kept rule was broken again: `nsit block <id>` (find the id with `nsit list <words>`);\n" \
         "- says a rule's condition has come true, or lifts a rule: `nsit end <id> \"<their exact words>\"`.\n" \
         (waiting != "" ? "Rules that end when someone says so:\n" waiting : "") \
-        "Otherwise do nothing about the memory."
+        "What you do not record now is gone when this session ends. If none of this applies, do nothing about the memory."
 }
