@@ -1,0 +1,50 @@
+#!/bin/sh
+# nsit: the project memory tool. The agent calls it; so can you.
+NSIT_HOME=$(cd "$(dirname "$0")/.." && pwd) || exit 1
+export NSIT_HOME
+. "$NSIT_HOME/lib/common.sh"
+NSIT_ROOT=$(find_root "$PWD"); NSIT_STORE=$NSIT_ROOT/.memory
+export NSIT_ROOT NSIT_STORE
+
+usage() {
+    cat <<'USAGE'
+nsit remember <<'EOF'      keep a rule or decision
+Rule: one imperative line            (or "Decision: ...")
+Why: the reason given                ("not stated" if none was)
+Came from: who said it, with their words in quotes
+Applies to: whole project | path globs (src/api/**, docs/*.md) | task: release, deploy
+Until: merged <branch> | tag <name> | date YYYY-MM-DD | exists <path> | gone <path> | session   (omit if permanent)
+Enforce: block run <command words> | block edit [glob] | warn run ... | warn edit [glob]   (omit for guidance)
+Supersedes: the entry id or exact old line this replaces, or none
+EOF
+
+nsit learn <<'EOF'         keep what a failure taught
+Failed: the command that failed
+Error: its key error line
+Works: the command that works
+Why: what this says about how the project works
+EOF
+
+nsit end <id> <evidence>   a rule's condition came true, or it no longer holds
+nsit block <id>            the rule keeps being broken: enforce it
+nsit unblock <id>          lift a block (only when the person asks)
+nsit list [words]          show entries
+USAGE
+}
+
+op=${1:-help}; [ $# -gt 0 ] && shift
+case $op in
+    remember|learn)
+        body=$(cat)
+        case $body in *[Mm]erge*) NSIT_BRANCHES=$(branch_info); export NSIT_BRANCHES ;; esac
+        printf '%s\n' "$body" | with_lock store add && ensure_pointer ;;
+    end)
+        id=${1:-}; [ $# -gt 0 ] && shift
+        with_lock store end "$id" "$*" </dev/null ;;
+    block)   with_lock store level "${1:-}" block </dev/null ;;
+    unblock) with_lock store level "${1:-}" off </dev/null ;;
+    list)
+        [ -f "$NSIT_STORE/MEMORY.md" ] || { echo "No project memory yet."; exit 0; }
+        NSIT_MODE=list NSIT_QUERY=$* awk -f "$L/json.awk" -f "$L/ledger.awk" -f "$L/brief.awk" "$NSIT_STORE/MEMORY.md" ;;
+    *) usage ;;
+esac

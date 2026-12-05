@@ -86,3 +86,10 @@ BEGIN {
     split("the and for that this with from have has are was were not but you your our can will its use using when then than into over them they been should would could about there their what which while also only just some any all", _stop, " ")
     for (_i in _stop) STOP[_stop[_i]] = 1
 }
+
+# How alike two short texts are: shared words over all words (0..1).
+function similar(a, b,   A, B, w, na, nb, hit) {
+    na = words(a, A); nb = words(b, B); hit = 0
+    for (w in A) if (w in B) hit++
+    return (na + nb - hit) ? hit / (na + nb - hit) : 0
+}

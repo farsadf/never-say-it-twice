@@ -38,8 +38,8 @@ function glob_name(p, s,   i, j, star, mark, lp, ls, c) {
 }
 
 # Does path match any glob in a comma-separated list?
-function glob_any(list, s,   n, a, i) {
-    n = split(list, a, /[ \t]*,[ \t]*/)
+function glob_any(globs, s,   n, a, i) {
+    n = split(globs, a, /[ \t]*,[ \t]*/)
     for (i = 1; i <= n; i++) if (a[i] != "" && glob(a[i], s)) return 1
     return 0
 }

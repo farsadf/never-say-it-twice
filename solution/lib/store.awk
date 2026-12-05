@@ -1,0 +1,259 @@
+# Every change to the store. NSIT_OP says which; the caller holds the lock and moves the ".new" files into place.
+#
+#   add      keep a rule, decision or lesson given as "Label: value" lines on stdin
+#   end      NSIT_ID has ended (NSIT_NOTE is the evidence): move it to the archive
+#   level    set how NSIT_ID is enforced: NSIT_NOTE is "block", "warn" or "off"
+#   breach   NSIT_ID was broken once more; a warned rule becomes a block on its second breach
+#   tidy     scrub what is already on disk; drop exact duplicate bullet lines from CLAUDE.md
+#
+# Prints what happened, for the caller to show. Exit 2: refused, nothing written.
+
+BEGIN {
+    op = ENVIRON["NSIT_OP"]; id = ENVIRON["NSIT_ID"]; note = ENVIRON["NSIT_NOTE"]; today = ENVIRON["NSIT_TODAY"]
+    root = ENVIRON["NSIT_ROOT"]; store = root "/.memory"
+    ledger = store "/MEMORY.md"; archive = store "/ARCHIVE.md"; claude = root "/CLAUDE.md"
+    n = split("rule|decision|why|came from|applies to|until|enforce|supersedes|failed|error|works|status", a, "|")
+    for (i = 1; i <= n; i++) KNOWN[a[i]] = 1
+    scrub_init(); ledger_load(ledger); claude_load()
+    rc = 0
+    if (op == "end") end_entry(id, note)
+    else if (op == "level") set_level(id, note)
+    else if (op == "breach") breach(id)
+    else if (op == "tidy") tidy()
+    if (op != "add") { finish(); exit rc }
+}
+
+# add: a line that does not start with a known label continues the value before it.
+{
+    line = $0; sub(/\r$/, "", line)
+    c = index(line, ":"); label = c ? tolower(trim(substr(line, 1, c - 1))) : ""
+    if (label in KNOWN) { cur = label; IN[cur] = trim(substr(line, c + 1)) }
+    else if (cur != "" && trim(line) != "") IN[cur] = IN[cur] " " trim(line)
+}
+
+END { if (op == "add") { add(); finish() } exit rc }
+
+function refuse(msg) { print "Not kept: " msg; rc = 2 }
+
+function finish() {
+    if (rc != 0 || unchanged) return
+    printf "%s", ledger_text() > (ledger ".new"); close(ledger ".new")
+    if (arch_add != "") {
+        while ((getline line < archive) > 0) arch_old = arch_old line "\n"
+        close(archive)
+        if (arch_old == "") arch_old = "# Archive\n\nEntries that ended, were replaced or were retired, with the date and the evidence.\n"
+        printf "%s\n%s", arch_old, arch_add > (archive ".new"); close(archive ".new")
+    }
+    if (claude_changed) { for (i = 1; i <= CN; i++) if (!(i in CDEL)) print CL[i] > (claude ".new"); close(claude ".new") }
+}
+
+# --- add ---------------------------------------------------------------------------------------------------
+
+function add(   k, what, title, prefix, sec, missing, why, from, applies, until, enf, sup, best, bestk, s, old, newid, text, said, at) {
+    for (k in IN) IN[k] = trim(scrub(IN[k]))
+    what = ("failed" in IN || "works" in IN) ? "lesson" : (("decision" in IN) ? "decision" : "rule")
+    why = IN["why"]; from = IN["came from"]; applies = IN["applies to"]; sup = IN["supersedes"]
+
+    if (what == "lesson") {
+        gsub(/`/, "", IN["failed"]); gsub(/`/, "", IN["works"])
+        if (IN["failed"] == "") missing = missing " Failed:"
+        if (IN["works"] == "") missing = missing " Works:"
+        title = "`" IN["failed"] "` fails here; use `" IN["works"] "`"
+        if (from == "") from = "this session: the command failed, then the fix worked"
+        if (applies == "") applies = "whole project"
+        if (sup == "") sup = "none"
+    } else {
+        title = IN[what]
+        if (title == "") missing = missing " Rule: (or Decision:)"
+        if (from == "") missing = missing " Came from:"
+        if (applies == "") missing = missing " Applies to:"
+        if (sup == "") missing = missing " Supersedes:"
+    }
+    if (why == "") missing = missing " Why:"
+    if (missing != "") return refuse("these lines are missing:" missing ". An entry must say why, where it came from and where it applies.")
+
+    applies = norm_scope(applies)
+    if (applies == "?") return refuse("Applies to: must be `whole project`, one or more path globs (src/api/**, docs/*.md), or `task: word, word`.")
+    until = norm_until(IN["until"]); if (rc) return
+    enf = norm_enforce(IN["enforce"], applies); if (rc) return
+    if (from !~ /[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]/) from = from " (recorded " today ")"
+    title = cut(title, 240)
+
+    # What it replaces: an entry id, an entry's wording, or a line in CLAUDE.md.
+    old = 0; at = 0
+    if (tolower(sup) != "none") {
+        if (sup in BY_ID) old = BY_ID[sup]
+        else for (k = 1; k <= EN; k++) if ((length(sup) >= 8 && index(tolower(E_title[k]), tolower(sup))) || similar(sup, E_title[k]) >= 0.8) { old = k; break }
+        if (!old) at = claude_find(sup)
+        if (!old && !at) said = " Nothing matched the Supersedes text, so nothing was replaced."
+    } else {
+        # Same thing again, or a clash with what is already kept?
+        best = 0
+        for (k = 1; k <= EN; k++) {
+            if (what == "lesson") s = (kind(k) == "lesson" && ticks(field(k, "failed")) == IN["failed"]) ? 1 : 0
+            else s = (kind(k) == "lesson") ? 0 : similar(title, E_title[k])
+            if (s > best) { best = s; bestk = k }
+        }
+        if (best >= 0.8 && !clash(title, E_title[bestk])) {
+            print "Already kept as " E_id[bestk] ": \"" E_title[bestk] "\". Nothing added. To change it, send it again with `Supersedes: " E_id[bestk] "`."
+            unchanged = 1; return
+        }
+        if (best >= 0.5) return refuse("it is close to " E_id[bestk] ": \"" E_title[bestk] "\". If it replaces that entry, send it again with `Supersedes: " E_id[bestk] "`. If both hold, word this one so the difference is clear.")
+    }
+
+    prefix = (what == "lesson") ? "L" : (what == "decision" ? "D" : "R")
+    sec = (what == "lesson") ? "Lessons" : (what == "decision" ? "Decisions" : "Rules")
+    newid = next_id(prefix, archive)
+
+    text = "### " newid ": " title "\n"
+    if (what == "lesson") {
+        text = text "- Failed: `" IN["failed"] "`\n"
+        if (IN["error"] != "") text = text "- Error: " cut(IN["error"], 200) "\n"
+        text = text "- Works: `" IN["works"] "`\n"
+    }
+    text = text "- Why: " why "\n- Came from: " from "\n- Applies to: " applies "\n"
+    if (until != "") text = text "- Until: " until "\n"
+    if (enf != "") text = text "- Enforced: " enf "\n"
+    if (old) {
+        text = text "- Supersedes: " E_id[old] " (archived " today ")\n"
+        if (field(old, "written in") != "") at = claude_find(E_title[old])
+        arch_add = arch_add entry_text(old) "- Ended: " today ", replaced by " newid "\n"
+        ledger_drop(old)
+    }
+    if (at) {
+        if (!old) text = text "- Supersedes: CLAUDE.md line \"" cut(trim(CL[at]), 160) "\"\n"
+        claude_put(at, old ? E_title[old] : sup, title)
+        text = text "- Written in: CLAUDE.md\n"
+    }
+    if (IN["status"] != "") text = text "- Status: " IN["status"] "\n"
+    ledger_add(sec, text)
+
+    print "Kept as " newid " in .memory/MEMORY.md." (old ? " It replaces " E_id[old] ", now in the archive." : "") (at ? " The line in CLAUDE.md was replaced in place." : "") said
+}
+
+# Do two alike texts say different things? (a negation on one side only, or different literals or numbers)
+function clash(a, b,   na, nb) {
+    na = (" " tolower(a) " ") ~ /[ ,](not|never|no|without|stop)[ ,]|n't/; nb = (" " tolower(b) " ") ~ /[ ,](not|never|no|without|stop)[ ,]|n't/
+    if (na != nb) return 1
+    if (ticks(a) != ticks(b)) return 1
+    gsub(/[^0-9]+/, " ", a); gsub(/[^0-9]+/, " ", b)
+    return trim(a) != trim(b)
+}
+
+function norm_scope(v,   n, a, i, item, out) {
+    gsub(/`/, "", v); v = trim(v)
+    if (tolower(v) ~ /^(the )?(whole|entire) (project|repo)|^everywhere|^all$|^global/) return "whole project"
+    if (tolower(v) ~ /^tasks?:/) return "task: " trim(substr(v, index(v, ":") + 1))
+    n = split(v, a, /[ \t]*,[ \t]*/); out = ""
+    for (i = 1; i <= n; i++) {
+        item = trim(a[i]); if (item == "") continue
+        if (item ~ /[ \t]/) return "?"
+        if (index(item, root "/") == 1) item = substr(item, length(root) + 2)
+        sub(/^\.?\//, "", item)
+        out = out (out == "" ? "" : ", ") "`" item "`"
+    }
+    return out == "" ? "?" : out
+}
+
+# "merged <branch>", "tag <name>", "date YYYY-MM-DD", "exists <path>", "gone <path>", "session", or free text
+# (free text ends only when someone says so). A branch name is bound to a real branch when exactly one fits.
+function norm_until(v,   a, n, w, br) {
+    gsub(/`/, "", v); v = trim(v)
+    if (v == "") return ""
+    n = split(v, a, " "); w = tolower(a[1])
+    if (w == "session") return "session (ends when this session does)"
+    if (w == "date") { if (a[2] !~ /^[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]$/) { refuse("Until: date needs YYYY-MM-DD."); return "" } return "date " a[2] }
+    if (w == "merged" && n >= 2) { br = find_branch(a[2]); return br != "" ? br : "merged `" a[2] "`" }
+    if ((w == "tag" || w == "exists" || w == "gone") && n >= 2) return w " `" a[2] "`"
+    if (tolower(v) ~ /merge/ && (br = find_branch(v)) != "") return br
+    return v
+}
+
+# The one local branch a text names, by full name or by its last part ("feature/redesign" for "redesign"),
+# as an Until value. NSIT_BRANCHES has one "name<TAB>tip<TAB>commits ahead" line per branch. The tip is kept
+# so that a branch with nothing on it yet does not count as merged.
+function find_branch(text,   n, br, i, f, p, c, last, hit, hits) {
+    n = split(ENVIRON["NSIT_BRANCHES"], br, "\n"); text = tolower(text); hits = 0
+    for (i = 1; i <= n; i++) {
+        if (split(br[i], f, "\t") < 3) continue
+        c = split(f[1], p, "/"); last = tolower(p[c])
+        if (tolower(f[1]) == text) { hit = i; hits = 1; break }
+        if (index(text, tolower(f[1])) || (length(last) >= 4 && index(text, last))) { hit = i; hits++ }
+    }
+    if (hits != 1) return ""
+    split(br[hit], f, "\t")
+    return "merged `" f[1] "` (tip was " f[2] ", " f[3] " ahead)"
+}
+
+# "block run <words>", "block edit [globs]", "warn run <words>", "warn edit [globs]"
+function norm_enforce(v, applies,   a, n, pat) {
+    gsub(/`/, "", v); v = trim(v)
+    if (v == "" || tolower(v) == "no" || tolower(v) == "none") return ""
+    n = split(v, a, " "); a[1] = tolower(a[1]); a[2] = tolower(a[2])
+    if ((a[1] != "block" && a[1] != "warn") || (a[2] != "run" && a[2] != "edit")) { refuse("Enforce: must be `block run <command words>`, `block edit <path glob>`, `warn run ...` or `warn edit ...`."); return "" }
+    pat = v; sub(/^[^ \t]+[ \t]+[^ \t]+[ \t]*/, "", pat)
+    if (a[2] == "edit" && pat == "") { pat = ticks(applies); gsub(/,/, ", ", pat) }
+    if (pat == "" || (a[2] == "run" && pat ~ /^-/)) { refuse("Enforce: " a[1] " " a[2] " needs " (a[2] == "run" ? "the command words, program first (npm install|i)." : "a path glob, here or in Applies to.")); return "" }
+    return enforced_value(a[1], a[2], pat, 0, today)
+}
+
+# --- other changes -----------------------------------------------------------------------------------------
+
+function need(id) { if (id in BY_ID) return BY_ID[id]; refuse("there is no entry " id "."); return 0 }
+
+function end_entry(id, why,   k, at) {
+    k = need(id); if (!k) return
+    arch_add = entry_text(k) "- Ended: " today (why != "" ? ", " scrub(why) : "") "\n"
+    if (field(k, "written in") != "" && (at = claude_find(E_title[k]))) claude_put(at, E_title[k], "")
+    ledger_drop(k)
+    print id " ended and moved to .memory/ARCHIVE.md: " E_title[k]
+}
+
+function set_level(id, level,   k) {
+    k = need(id); if (!k) return
+    if (!enforcement(k)) return refuse(id " has no guard to switch. Send the rule again with an `Enforce:` line and `Supersedes: " id "`.")
+    if (level == "off") { ledger_set(k, "Enforced", "no (unblocked " today "; was " ENF_LEVEL " " ENF_KIND " `" ENF_PAT "`)"); print id " is no longer enforced."; return }
+    ledger_set(k, "Enforced", enforced_value(level, ENF_KIND, ENF_PAT, ENF_BREACHES, today))
+    print id " is now enforced as: " level " " ENF_KIND " `" ENF_PAT "`"
+}
+
+function breach(id,   k) {
+    k = need(id); if (!k || !enforcement(k)) return
+    ENF_BREACHES++
+    ledger_set(k, "Enforced", enforced_value((ENF_BREACHES >= 2) ? "block" : ENF_LEVEL, ENF_KIND, ENF_PAT, ENF_BREACHES, today))
+}
+
+function tidy(   before, after, i, fence, seen, dropped, line) {
+    before = ledger_text(); after = scrub(before)
+    if (after != before) { LN = split(after, LL, "\n"); print "Removed a secret from .memory/MEMORY.md." }
+    before = ""; while ((getline line < archive) > 0) before = before line "\n"
+    close(archive); after = scrub(before)
+    if (after != before) { printf "%s", after > (archive ".new"); close(archive ".new") }
+    fence = 0; dropped = 0
+    for (i = 1; i <= CN; i++) {
+        if (CL[i] ~ /^[ \t]*```/) fence = !fence
+        if (fence || CL[i] !~ /^[ \t]*[-*+] / || length(CL[i]) < 12) continue
+        if (trim(CL[i]) in seen) { CDEL[i] = 1; dropped++; claude_changed = 1 } else seen[trim(CL[i])] = 1
+    }
+    if (dropped) print "Removed " dropped " duplicate line(s) from CLAUDE.md."
+}
+
+# --- CLAUDE.md: repaired in place, never appended to here --------------------------------------------------
+
+function claude_load(   line) { CN = 0; while ((getline line < claude) > 0) CL[++CN] = line; close(claude) }
+
+function claude_find(text,   i, t) {
+    t = text; sub(/^[ \t]*[-*+][ \t]+/, "", t); t = trim(t)
+    if (length(t) < 4) return 0
+    for (i = 1; i <= CN; i++) if (index(CL[i], t)) return i
+    return 0
+}
+
+# Replace old text inside line i with new text; an emptied bullet line is dropped.
+function claude_put(i, oldtext, newtext,   t, at) {
+    t = oldtext; sub(/^[ \t]*[-*+][ \t]+/, "", t); t = trim(t); at = index(CL[i], t)
+    if (!at) return
+    CL[i] = substr(CL[i], 1, at - 1) newtext substr(CL[i], at + length(t))
+    if (CL[i] ~ /^[ \t]*([-*+]|[0-9]+\.)?[ \t]*$/) CDEL[i] = 1
+    claude_changed = 1
+}
