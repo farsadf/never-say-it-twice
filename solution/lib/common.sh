@@ -143,3 +143,40 @@ expire() {
         with_lock store end "$eid" "$ev" </dev/null
     done
 }
+
+# Where git says a path went: the new path of a renamed file, or of a folder whose files all moved alike.
+renamed_to() {
+    g log -M --diff-filter=R --name-status --format= -n 300 | NSIT_OLD=$1 awk -F'\t' '
+        BEGIN { old = ENVIRON["NSIT_OLD"] }
+        $2 == old { if (!n++) to = $3; next }
+        index($2, old "/") == 1 {
+            rest = substr($2, length(old) + 1); m = length($3) - length(rest)
+            if (m < 1 || substr($3, m + 1) != rest) { bad = 1; next }
+            if (n++ && substr($3, 1, m) != to) bad = 1
+            to = substr($3, 1, m)
+        }
+        END { if (n && !bad) print to; else exit 1 }'
+}
+
+# Memory outlives the code it talks about. A path that was renamed is followed in place, in the ledger and in
+# CLAUDE.md. An entry whose every path was deleted has nothing left to apply to: it ends, with the commit as
+# evidence. Prints one line per change.
+repath() {
+    [ -f "$NSIT_STORE/MEMORY.md" ] || return 0
+    {
+        awk -f "$L/json.awk" -f "$L/ledger.awk" -f "$L/paths.awk" "$NSIT_STORE/MEMORY.md"
+        grep -oE '`[^` ]*/[^` ]*`' "$NSIT_ROOT/CLAUDE.md" 2>/dev/null | tr -d '`' | sort -u | while IFS= read -r pp; do
+            pp=${pp%%[*?]*}; printf -- '-\t%s\n' "${pp%/}"
+        done
+    } | while IFS="$TAB" read -r pid pp; do
+        if [ -z "$pp" ] || [ -e "$NSIT_ROOT/$pp" ]; then printf '%s\tok\n' "$pid"
+        elif new=$(renamed_to "$pp") && [ -e "$NSIT_ROOT/$new" ]; then printf '%s\tmoved\t%s\t%s\n' "$pid" "$pp" "$new"
+        elif h=$(g log --diff-filter=D --format=%h -n 1 -- "$pp") && [ -n "$h" ]; then printf '%s\tgone\t`%s` was deleted in commit %s\n' "$pid" "$pp" "$h"
+        else printf '%s\tok\n' "$pid"; fi
+    done | awk -F'\t' '
+        { n[$1]++ }
+        $2 == "moved" && !(($3, $4) in seen) { seen[$3, $4] = 1; print "rename\t" $3 "\t" $4 }
+        $2 == "gone" { gone[$1]++; why[$1] = why[$1] (why[$1] == "" ? "" : "; ") $3 }
+        END { for (i in n) if (i != "-" && gone[i] == n[i]) print "end\t" i "\tits path is gone: " why[i] }' |
+    while IFS="$TAB" read -r op a b; do with_lock store "$op" "$a" "$b" </dev/null; done
+}

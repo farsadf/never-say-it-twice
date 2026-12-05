@@ -75,3 +75,19 @@ Works: ./scripts/pay.sh
 Why: the script reads the payment key from .env, never pass live_4455667788 by hand
 IN
 ok "no .env value reaches the ledger" "0 1" "$(has 'live_4455667788' "$M") $(has 'Works: `./scripts/pay.sh' "$M")"
+
+# Why: memory outlives the code it talks about; a rule must follow its folder, and end when the folder is gone.
+( cd "$P" && mkdir -p src/api && echo x > src/api/users.ts && git add src && git commit -q -m "api" )
+nsit remember >/dev/null <<'IN'
+Rule: Keep request handlers thin
+Why: logic belongs in the services
+Came from: the user, "handlers only parse and delegate"
+Applies to: src/api/**
+Supersedes: none
+IN
+( cd "$P" && git mv src/api src/http && git commit -q -m "rename api to http" )
+repath >/dev/null; moved=$(has 'Applies to: `src/http/\*\*`' "$M")
+( cd "$P" && git rm -q -r src/http && git commit -q -m "drop the http layer" )
+repath >/dev/null
+ok "a rule follows a renamed folder and ends when the folder is deleted" "1 0 1" \
+   "$moved $(has 'Keep request handlers thin' "$M") $(has 'Ended: .*its path is gone: `src/http` was deleted in commit' "$P/.memory/ARCHIVE.md")"

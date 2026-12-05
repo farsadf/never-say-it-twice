@@ -4,6 +4,7 @@
 #   end      NSIT_ID has ended (NSIT_NOTE is the evidence): move it to the archive
 #   level    set how NSIT_ID is enforced: NSIT_NOTE is "block", "warn" or "off"
 #   breach   NSIT_ID was broken once more; a warned rule becomes a block on its second breach
+#   rename   the path NSIT_ID is now NSIT_NOTE: follow it in the ledger and in CLAUDE.md
 #   tidy     scrub what is already on disk; drop exact duplicate bullet lines from CLAUDE.md
 #
 # Prints what happened, for the caller to show. Exit 2: refused, nothing written.
@@ -19,6 +20,7 @@ BEGIN {
     if (op == "end") end_entry(id, note)
     else if (op == "level") set_level(id, note)
     else if (op == "breach") breach(id)
+    else if (op == "rename") rename_path(id, note)
     else if (op == "tidy") tidy()
     if (op != "add") { finish(); exit rc }
 }
@@ -258,6 +260,25 @@ function breach(id,   k) {
     k = need(id); if (!k || !enforcement(k)) return
     ENF_BREACHES++
     ledger_set(k, "Enforced", enforced_value((ENF_BREACHES >= 2) ? "block" : ENF_LEVEL, ENF_KIND, ENF_PAT, ENF_BREACHES, today))
+}
+
+# A path moved. Where it stands in backticks it is rewritten; the person's quoted words are left as they were.
+function rename_path(old, new,   i, n) {
+    n = 0
+    for (i = 1; i <= LN; i++) if (LL[i] !~ /^- Came from:/) n += swap_path(LL, i, old, new)
+    for (i = 1; i <= CN; i++) if (swap_path(CL, i, old, new)) { n++; claude_changed = 1 }
+    if (n) print "Followed a rename: `" old "` is now `" new "` (" n " line(s) updated)."
+}
+
+function swap_path(A, i, old, new,   s, out, at, c, hit) {
+    s = A[i]; out = ""; hit = 0
+    while ((at = index(s, "`" old)) > 0) {
+        c = substr(s, at + length(old) + 1, 1)
+        if (c == "/" || c == "`") { out = out substr(s, 1, at) new; hit = 1 } else out = out substr(s, 1, at + length(old))
+        s = substr(s, at + length(old) + 1)
+    }
+    A[i] = out s
+    return hit
 }
 
 function tidy(   before, after, i, k, seen, dropped, line, g, known, next_n, pat) {
