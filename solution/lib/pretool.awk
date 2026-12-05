@@ -68,31 +68,30 @@ function bash(cmd,   k, s, x, i, hit, level, p) {
 
 function seg_text(s,   x, t) { t = ""; for (x = 1; x <= SEG[s, 0]; x++) t = t (x > 1 ? "\034" : "") SEG[s, x]; return t }
 
-# Is this the memory tool and nothing that matters besides (an echo of the exit status is fine)? Then it needs
-# no permission prompt. A command substitution anywhere shows up as one more command, so it cannot ride along.
-# Lifting a block is the person's call: the tool is refused unless there was a sign of it in their words.
-function memory_tool(cmd,   s, r, x, prog, verb, verbs, id, u, k, ok) {
+# The memory tool. A call that is nothing else (an echo of the exit status beside it is fine) needs no
+# permission prompt; a command substitution anywhere shows up as one more command, so it cannot ride along.
+# Wherever the tool appears, two things are the person's call and not the agent's: lifting a block, and
+# ending a rule whose condition code can check. Returns 1 when the call is decided here.
+function memory_tool(cmd,   s, r, x, prog, verb, verbs, id, u, k, ok, only) {
     if (SH_FAIL) return 0
-    for (r = 1; r <= RED_N; r++) if (RED_OP[r] != "<<<" && RED_FILE[r] != "/dev/null" && !(index(RED_OP[r], "&") && RED_FILE[r] ~ /^[0-9]$/)) return 0
-    ok = ((getline l < (scratch "/unblock-ok")) > 0); close(scratch "/unblock-ok"); verbs = ""
+    ok = ((getline l < (scratch "/unblock-ok")) > 0); close(scratch "/unblock-ok"); verbs = ""; only = 1
+    for (r = 1; r <= RED_N; r++) if (RED_OP[r] != "<<<" && RED_FILE[r] != "/dev/null" && !(index(RED_OP[r], "&") && RED_FILE[r] ~ /^[0-9]$/)) only = 0
     for (s = 1; s <= SEG_N; s++) {
         prog = SEG[s, 1]; x = 2
-        if (!SEG_BARE[s]) return 0
-        if (prog == "echo" || prog == "printf" || prog == "true" || prog == ":") continue
-        if (prog == "sh" && SEG[s, 2] == bin) x = 3
-        else if (prog != "nsit" && prog != bin) return 0
+        if (!SEG_BARE[s]) only = 0
+        if (SEG[s, 0] > 1 && basename(SEG[s, 2]) == "nsit" && (prog in SH_SHELL)) x = 3
+        else if (basename(prog) != "nsit") { if (prog != "echo" && prog != "printf" && prog != "true" && prog != ":") only = 0; continue }
+        if (SEG[s, x - 1] != "nsit" && SEG[s, x - 1] != bin) only = 0          # some other file that is called nsit
         verb = SEG[s, x]; verbs = verbs verb "\n"
-        # An end condition that code can check is checked by code. The agent's own reading of git does not
-        # end the rule (an empty branch looks merged to `git branch --merged`); the person's word does.
         id = SEG[s, x + 1]; u = (id in BY_ID) ? field(BY_ID[id], "until") : ""
-        if (verb == "end" && !ok && checkable(u)) {
+        if (verb == "end" && !ok && checkable(u)) {          # an empty branch looks merged to `git branch --merged`
             if (!(id in CHECKED)) { check = id; return 1 }
             deny = id " holds until: " u ". " unmet(u) " The rule lifts by itself when it does; only the person can end it earlier."
             return 1
         }
         for (k = 1; k <= EN && !ok; k++) {
             if (!enforcement(k) || ENF_LEVEL != "block") continue
-            if ((verb == "unblock" && SEG[s, x + 1] == E_id[k]) || (field(k, "until") == "" && ((verb == "end" && SEG[s, x + 1] == E_id[k]) || (verb == "remember" && index(cmd, "upersedes: " E_id[k]))))) {
+            if ((verb == "unblock" && id == E_id[k]) || (field(k, "until") == "" && ((verb == "end" && id == E_id[k]) || (verb == "remember" && index(cmd, "upersedes: " E_id[k]))))) {
                 deny = E_id[k] " is a block the person set. Only they can lift it: ask them, do not work around it."
                 return 1
             }
@@ -100,8 +99,8 @@ function memory_tool(cmd,   s, r, x, prog, verb, verbs, id, u, k, ok) {
     }
     if (verbs == "") return 0
     printf "%s", verbs >> (scratch "/recorded"); close(scratch "/recorded")
-    allow = 1
-    return 1
+    allow = only
+    return only
 }
 
 # --- file tools --------------------------------------------------------------------------------------------

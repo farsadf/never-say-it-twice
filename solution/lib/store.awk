@@ -76,6 +76,10 @@ function add(   k, what, title, prefix, sec, missing, why, from, applies, until,
 
     applies = norm_scope(applies)
     if (applies == "?") return refuse("Applies to: must be `whole project`, one or more path globs (src/api/**, docs/*.md), or `task: word, word`.")
+    # "... until the redesign is merged": the end condition is in the words even when no Until line was given.
+    if (IN["until"] == "" && what != "lesson" && (s = index(tolower(title " | " from), " until "))) {
+        IN["until"] = substr(title " | " from, s + 7); sub(/[.,;:"|)].*$/, "", IN["until"])
+    }
     until = norm_until(IN["until"]); if (rc) return
     enf = norm_enforce(IN["enforce"], applies); if (rc) return
     if (enf == "" && what == "rule" && (s = narrow_guard(title)) != "") enf = norm_enforce("warn " s, applies)
@@ -84,15 +88,13 @@ function add(   k, what, title, prefix, sec, missing, why, from, applies, until,
     title = cut(title, 240)
 
     # What it replaces: an entry id, an entry's wording, or a line in CLAUDE.md.
-    old = 0; at = 0
+    old = 0; at = 0; best = 0
     if (tolower(sup) != "none") {
         if (sup in BY_ID) old = BY_ID[sup]
         else for (k = 1; k <= EN; k++) if ((length(sup) >= 8 && index(tolower(E_title[k]), tolower(sup))) || similar(sup, E_title[k]) >= 0.8) { old = k; break }
         if (!old) at = claude_find(sup)
-        if (!old && !at) said = " Nothing matched the Supersedes text, so nothing was replaced."
     } else {
         # Same thing again, or a clash with what is already kept?
-        best = 0
         for (k = 1; k <= EN; k++) {
             if (what == "lesson") s = (kind(k) == "lesson" && ticks(field(k, "failed")) == IN["failed"]) ? 1 : 0
             else s = (kind(k) == "lesson") ? 0 : similar(title, E_title[k])
@@ -102,13 +104,15 @@ function add(   k, what, title, prefix, sec, missing, why, from, applies, until,
             print "Already kept as " E_id[bestk] ": \"" E_title[bestk] "\". Nothing added. To change it, send it again with `Supersedes: " E_id[bestk] "`."
             return
         }
-        # Not named, but plainly an update of something kept or of a line in CLAUDE.md: it replaces that.
-        if (what != "lesson") {
-            for (k = 1; k <= EN && !old; k++) if (kind(k) != "lesson" && updates(title, E_title[k])) old = k
-            for (k = 1; k <= CN && !old && !at; k++) if (bullet(k) != "" && updates(title, bullet(k))) { at = k; sup = bullet(k) }
-        }
-        if (!old && !at && best >= 0.5) return refuse("it is close to " E_id[bestk] ": \"" E_title[bestk] "\". If it replaces that entry, send it again with `Supersedes: " E_id[bestk] "`. If both hold, word this one so the difference is clear.")
     }
+    # Not named (or the name matched nothing), but plainly an update of something kept or of a line in CLAUDE.md:
+    # it replaces that. A block is never replaced this way; that takes the person's word (see pretool.awk).
+    if (!old && !at && what != "lesson") {
+        for (k = 1; k <= EN && !old; k++) if (kind(k) != "lesson" && updates(title, E_title[k]) && !(enforcement(k) && ENF_LEVEL == "block")) old = k
+        for (k = 1; k <= CN && !old && !at; k++) if (bullet(k) != "" && updates(title, bullet(k))) { at = k; sup = bullet(k) }
+    }
+    if (!old && !at && best >= 0.5) return refuse("it is close to " E_id[bestk] ": \"" E_title[bestk] "\". If it replaces that entry, send it again with `Supersedes: " E_id[bestk] "`. If both hold, word this one so the difference is clear.")
+    if (!old && !at && tolower(sup) != "none") said = " Nothing matched the Supersedes text, so nothing was replaced."
 
     prefix = (what == "lesson") ? "L" : (what == "decision" ? "D" : "R")
     sec = (what == "lesson") ? "Lessons" : (what == "decision" ? "Decisions" : "Rules")
