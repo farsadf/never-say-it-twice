@@ -100,7 +100,12 @@ function add(   k, what, title, prefix, sec, missing, why, from, applies, until,
             print "Already kept as " E_id[bestk] ": \"" E_title[bestk] "\". Nothing added. To change it, send it again with `Supersedes: " E_id[bestk] "`."
             return
         }
-        if (best >= 0.5) return refuse("it is close to " E_id[bestk] ": \"" E_title[bestk] "\". If it replaces that entry, send it again with `Supersedes: " E_id[bestk] "`. If both hold, word this one so the difference is clear.")
+        # Not named, but plainly an update of something kept or of a line in CLAUDE.md: it replaces that.
+        if (what != "lesson") {
+            for (k = 1; k <= EN && !old; k++) if (kind(k) != "lesson" && updates(title, E_title[k])) old = k
+            for (k = 1; k <= CN && !old && !at; k++) if (bullet(k) != "" && updates(title, bullet(k))) { at = k; sup = bullet(k) }
+        }
+        if (!old && !at && best >= 0.5) return refuse("it is close to " E_id[bestk] ": \"" E_title[bestk] "\". If it replaces that entry, send it again with `Supersedes: " E_id[bestk] "`. If both hold, word this one so the difference is clear.")
     }
 
     prefix = (what == "lesson") ? "L" : (what == "decision" ? "D" : "R")
@@ -147,6 +152,14 @@ function narrow_guard(text,   a, b, head, lit, rest) {
     if (head ~ /^(never|do not|don't|dont|stop|avoid)( ever)? (run|running|use|using|execute|call|invoke)( the)?( command)? *$/) return "run " lit
     if (lit !~ /[ \t]/ && head ~ /^(never|do not|don't|dont|stop|avoid)( ever)? (edit|editing|touch|touching|modify|modifying|change|changing|write to|delete|remove)( (the|any|anything|files?|in|under|inside|folder|directory))* *$/) return "edit " lit
     return ""
+}
+
+# Does a new text update an old one? The same sentence around another literal ("Run tests with `npm test`" ->
+# "Run tests with `pnpm test`"), or a text that names the old literal and covers most of the old words.
+function updates(new, oldtext,   lit, a, b) {
+    lit = ticks(oldtext); if (lit == "" || lit == ticks(new)) return 0
+    a = new; b = oldtext; gsub(/`[^`]*`/, " ", a); gsub(/`[^`]*`/, " ", b)
+    return similar(a, b) >= 0.8 || (index(new, "`" lit "`") && overlap(oldtext, new) >= 0.6)
 }
 
 # Do two alike texts say different things? (a negation on one side only, or different literals or numbers)
@@ -247,24 +260,22 @@ function breach(id,   k) {
     ledger_set(k, "Enforced", enforced_value((ENF_BREACHES >= 2) ? "block" : ENF_LEVEL, ENF_KIND, ENF_PAT, ENF_BREACHES, today))
 }
 
-function tidy(   before, after, i, k, fence, seen, dropped, line, g, known, next_n, pat) {
+function tidy(   before, after, i, k, seen, dropped, line, g, known, next_n, pat) {
     before = ledger_text(); after = scrub(before)
     if (after != before) { LN = split(after, LL, "\n"); ledger_index(); print "Removed a secret from .memory/MEMORY.md." }
     before = ""; while ((getline line < archive) > 0) before = before line "\n"
     close(archive); after = scrub(before)
     if (after != before) { printf "%s", after > (archive ".new"); close(archive ".new") }
 
-    fence = 0; dropped = 0; next_n = substr(next_id("R", archive), 2) + 0
+    dropped = 0; next_n = substr(next_id("R", archive), 2) + 0
     for (i = 1; i <= CN; i++) {
-        if (CL[i] ~ /^[ \t]*```/) fence = !fence
-        if (fence || CL[i] !~ /^[ \t]*[-*+] / || length(CL[i]) < 12) continue
-        line = trim(CL[i])
+        line = bullet(i); if (length(line) < 10) continue
         if (line in seen) { CDEL[i] = 1; dropped++; claude_changed = 1; continue }
         seen[line] = 1
 
         # A line that forbids one command or one path outright is enforced from here on. One that was adopted
         # before and has ended since (it is in the archive) stays ended.
-        sub(/^[-*+][ \t]+/, "", line); g = narrow_guard(line)
+        g = narrow_guard(line)
         if (g == "" || length(line) > 240 || index(after, ": " line "\n")) continue
         known = 0; for (k = 1; k <= EN; k++) if (similar(E_title[k], line) >= 0.8) known = 1
         if (known) continue
@@ -279,7 +290,18 @@ function tidy(   before, after, i, k, fence, seen, dropped, line, g, known, next
 
 # --- CLAUDE.md: repaired in place, never appended to here --------------------------------------------------
 
-function claude_load(   line) { CN = 0; while ((getline line < claude) > 0) CL[++CN] = line; close(claude) }
+function claude_load(   line, fence) {
+    CN = 0; fence = 0
+    while ((getline line < claude) > 0) { CL[++CN] = line; if (line ~ /^[ \t]*```/) fence = !fence; CFENCE[CN] = fence }
+    close(claude)
+}
+
+# The text of line i of CLAUDE.md if it is a list item outside a code block (and not our own pointer), else "".
+function bullet(i,   t) {
+    if (CFENCE[i] || (i in CDEL) || CL[i] !~ /^[ \t]*[-*+][ \t]/ || index(CL[i], ".memory/MEMORY.md")) return ""
+    t = CL[i]; sub(/^[ \t]*[-*+][ \t]+/, "", t)
+    return trim(t)
+}
 
 function claude_find(text,   i, t) {
     t = text; sub(/^[ \t]*[-*+][ \t]+/, "", t); t = trim(t)

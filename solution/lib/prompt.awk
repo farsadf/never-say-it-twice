@@ -102,7 +102,7 @@ function say_over(   k, u, i, s, U, SW, w, hit) {
         split("", U); words(u, U)
         split("merged merge branch tag exists gone done finished complete completed over ends ended", SW, " "); for (i in SW) delete U[SW[i]]
         for (i = 1; i <= NS; i++) {
-            s = " " tolower(S[i]) " "
+            s = " " tolower(S[i]) " "; gsub(/[.,;:!()"]/, " ", s)
             if (s ~ /\?|n't| (until|till|when|once|after|before|if|unless|not|yet|will|should|going|whether|maybe) /) continue
             if (s !~ /(merged|shipped|launched|released|landed|finished|completed|deployed|closed|removed|deleted|lifted| done| over| live| ended| gone| passed)[ .,!]/) continue
             split("", SW); words(s, SW); hit = 0
@@ -130,13 +130,13 @@ function say_unblock(   k, body) {
 
 # --- keep --------------------------------------------------------------------------------------------------
 
-function say_keep(   i, s, l, strong, noted, first, k, known, at, rule, why, u, np, P, sc) {
+function say_keep(   i, s, l, strong, noted, first, k, known, at, rule, why, u, np, P, sc, rel) {
     noted = 0; first = ""
     for (i = 1; i <= NS && noted < 3; i++) {
-        s = trim(S[i]); l = " " tolower(s) " "
+        s = trim(S[i]); l = " " tolower(s) " "; gsub(/[.,;:!()"]/, " ", l)      # same length as s: positions carry over
         if (length(s) < 12 || length(s) > 400 || index(s, "?")) continue
         strong = l ~ /from now on|going forward|from here on|in (the )?future|we('ve| have)? (agreed|decided)|i('ve| have)? decided|let's agree|remember (that|to|this)|keep in mind|(don't|do not) forget|for future reference|as a rule|leave .* alone|hands off|(don't|do not|never) touch|^ (never|always|do not ever|don't ever) |(don't|do not|never|nobody|no one) .* until /
-        if (!strong && l !~ / (always|never|must|mustn't|don't|do not|prefer|instead of|rather than|no longer|is now|are now|we use|we switched|we moved|we migrated|stop using|not allowed|only use|make sure|until) /) continue
+        if (!strong && l !~ / (always|never|must|mustn't|don't|do not|prefer|instead of|rather than|no longer|is now|are now|we use|we switched|we moved|we migrated|stop using|not allowed|only use|make sure|until|changed|renamed|replaced|deprecated|switched|now) /) continue
         known = 0; for (k = 1; k <= EN; k++) if (similar(s, E_title[k]) >= 0.8) known = 1
         if (known) continue
         if (first == "") first = s
@@ -151,6 +151,24 @@ function say_keep(   i, s, l, strong, noted, first, k, known, at, rule, why, u, 
             (u != "" ? "\tUntil: " u : "") "\tSupersedes: none\tStatus: unreviewed (kept by code: the agent did not record it)")
         noted++
     }
-    if (first != "") CTX = CTX "This message may state something to keep (a rule, decision, preference or correction):\n> " first \
-        "\nIf it should hold beyond this one task, record it with `nsit remember` before you start: their words, the reason they gave, where it applies. If it replaces something already kept, or a line in CLAUDE.md, name that in `Supersedes:`.\n"
+    if (first == "") return
+    rel = related()
+    CTX = CTX "This message may state something to keep (a rule, decision, preference or correction):\n> " first \
+        "\nIf it should hold beyond this one task, record it with `nsit remember` before you start: their words, the reason they gave, where it applies.\n" \
+        (rel != "" ? "It may replace what is already kept:\n" rel "If it does, name that in `Supersedes:` (the entry id, or the line as it is written).\n" : "")
+}
+
+# What is already kept that the message seems to be about: the best-fitting entry and lines of CLAUDE.md.
+function related(   k, s, best, bestk, line, fence, t, T, n, h, out, file) {
+    out = ""; best = 0; fence = 0; file = ROOT "/CLAUDE.md"
+    for (k = 1; k <= EN; k++) if (kind(k) != "lesson" && (s = fits(k)) > best) { best = s; bestk = k }
+    if (best) out = tell(bestk) "\n"
+    while ((getline line < file) > 0) {
+        if (line ~ /^[ \t]*```/) fence = !fence
+        if (fence || line !~ /^[ \t]*[-*+][ \t]/ || index(line, ".memory/MEMORY.md")) continue
+        t = line; sub(/^[ \t]*[-*+][ \t]+/, "", t); split("", T); n = words(t, T); h = in_msg(t)
+        if (n && h >= 2 && h / n >= 0.5) out = out "- CLAUDE.md line: \"" trim(t) "\"\n"
+    }
+    close(file)
+    return out
 }
