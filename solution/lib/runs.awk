@@ -15,6 +15,10 @@ BEGIN { STATUS = "^(exit|exit code|exit status|rc|status|code)[ :=]+[0-9]+$" }  
 { i = index($0, "\t"); F[substr($0, 1, i - 1)] = substr($0, i + 1) }
 
 END {
+    # What the memory tool answered says whether the agent did record something. An attempt that failed is no record.
+    out = jdec(F["tool_response.stdout"])
+    while (match(out, /ept as [RDL][0-9]/)) { jot("recorded", substr(out, RSTART + 7, 1) == "L" ? "learn" : "remember"); out = substr(out, RSTART + RLENGTH) }
+
     cmd = jdec(F["tool_input.command"]); if (cmd == "" || length(cmd) > 4000 || index(cmd, "/bin/nsit")) exit
     shlex(cmd); if (SH_FAIL) exit
     failed = (ENVIRON["NSIT_EVENT"] == "PostToolUseFailure")

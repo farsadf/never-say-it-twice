@@ -33,6 +33,7 @@ USAGE
 }
 
 op=${1:-help}; [ $# -gt 0 ] && shift
+case " $* " in *" --help "*|*" -h "*) usage; exit 0 ;; esac
 case $op in
     remember|learn)
         body=$(cat)

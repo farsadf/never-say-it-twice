@@ -42,7 +42,7 @@ ok "an edit in a blocked folder is stopped, also through the shell" "deny deny n
    "$(verdict "$(pre Write file_path "$P/src/pages/pricing/index.tsx")") $(verdict "$(pre Bash command 'echo hi > src/pages/pricing/a.tsx')") $(verdict "$(pre Write file_path "$P/src/app.ts")")"
 
 # Why: the memory tool must work with no permission grants, without becoming a way to run anything else.
-ok "the memory tool is approved alone or with an echo beside it, never with another command" "allow allow none" \
+ok "the memory tool is approved alone or with an echo beside it; joined to another command it is sent back to be split" "allow allow deny" \
    "$(verdict "$(pre Bash command 'nsit list')") $(verdict "$(pre Bash command 'nsit list; echo \"exit: $?\"')") $(verdict "$(pre Bash command 'nsit list; touch x')")"
 
 # Why: a guard that fires on the words inside a commit message is the "dumb grep" this plugin must not be.
@@ -79,10 +79,16 @@ ok "a task rule comes up for that task only" "none context" "$(verdict "$(tell '
 tell "Good news, we launched v2 yesterday." >/dev/null; stop
 ok "a rule ends when the person says its condition is met" "0 1" "$(grep -c 'Bump the version' "$M") $(grep -c 'Ended: .*we launched v2 yesterday' "$P/.memory/ARCHIVE.md")"
 
-# Why: what the person agreed must survive an agent that forgets to record it, and never carry a secret.
-tell "From now on keep the payment key live_4455667788 out of the logs because the logs are shipped to a vendor." >/dev/null; stop
+# Why: what the person agreed must survive an agent that forgets to record it, or tries and fails, and never carry a secret.
+tell "From now on keep the payment key live_4455667788 out of the logs because the logs are shipped to a vendor." >/dev/null
+pre Bash command 'nsit remember --help' >/dev/null; stop
 ok "an unrecorded remark is kept in the person's words, without the secret" "1 1 0" \
    "$(grep -c 'Came from: the user, in chat: "From now on keep the payment key' "$M") $(grep -c 'Why: the logs are shipped to a vendor' "$M") $(grep -c 'live_4455667788' "$M")"
+
+# Why: what the agent did record must not be kept a second time in other words.
+tell "From now on write the changelog entry before the code." >/dev/null
+hook PostToolUse "{\"session_id\":\"$SID\",\"cwd\":\"$P\",\"tool_name\":\"Bash\",\"tool_input\":{\"command\":\"nsit remember\"},\"tool_response\":{\"stdout\":\"Kept as R9 in .memory/MEMORY.md.\"}}" >/dev/null; stop
+ok "a remark the agent recorded is not kept again by code" "0" "$(grep -c changelog "$M")"
 
 # Why: a failure is only learned from if the fix is kept; next time the failing command must not be tried blind.
 ran PostToolUseFailure "npm run build" 'Exit code 127\nsh: tsc: command not found'

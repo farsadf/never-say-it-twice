@@ -14,6 +14,7 @@ END {
     ledger_load(ROOT "/.memory/MEMORY.md")
 
     HANDS_OFF = "The project memory in .memory/ is changed with the `nsit` tool, not by hand: nsit remember, nsit learn, nsit end <id> \"evidence\". (`nsit help` shows all of it.)"
+    ALONE = "Send the memory tool as a command of its own and it runs without approval, in this shape:\n\nnsit remember <<\047EOF\047\nRule: ...\nWhy: ...\nEOF\n\nNothing else in the same call: no other command (an echo after it is fine), no input file, no fallback. Send the rest of the work in a separate call."
     LOOK_UP = "Entries of the project memory come up by themselves where they apply. Reading the files in .memory/ whole brings rules for other parts of the project into this task. To look something up: nsit list <words or an id>. (Shown once: if the person asked to see the file itself, send this again.)"
     tool = F["tool_name"]
     if (tool == "Bash") bash(jdec(F["tool_input.command"]))
@@ -80,17 +81,20 @@ function seg_text(s,   x, t) { t = ""; for (x = 1; x <= SEG[s, 0]; x++) t = t (x
 # permission prompt; a command substitution anywhere shows up as one more command, so it cannot ride along.
 # Wherever the tool appears, two things are the person's call and not the agent's: lifting a block, and
 # ending a rule whose condition code can check. Returns 1 when the call is decided here.
-function memory_tool(cmd,   s, r, x, prog, verb, verbs, id, u, k, ok, only) {
+function memory_tool(cmd,   s, r, x, prog, verb, used, id, u, k, ok, only) {
     if (SH_FAIL) return 0
-    ok = ((getline l < (scratch "/unblock-ok")) > 0); close(scratch "/unblock-ok"); verbs = ""; only = 1
+    ok = ((getline l < (scratch "/unblock-ok")) > 0); close(scratch "/unblock-ok"); used = 0; only = 1
     for (r = 1; r <= RED_N; r++) if (RED_OP[r] != "<<<" && RED_FILE[r] != "/dev/null" && !(index(RED_OP[r], "&") && RED_FILE[r] ~ /^[0-9]$/)) only = 0
     for (s = 1; s <= SEG_N; s++) {
         prog = SEG[s, 1]; x = 2
         if (!SEG_BARE[s]) only = 0
         if (SEG[s, 0] > 1 && basename(SEG[s, 2]) == "nsit" && (prog in SH_SHELL)) x = 3
-        else if (basename(prog) != "nsit") { if (prog != "echo" && prog != "printf" && prog != "true" && prog != ":") only = 0; continue }
+        else if (basename(prog) != "nsit") {                                      # an echo of the exit status, or `cat <<EOF |` in front
+            if (prog != "echo" && prog != "printf" && prog != "true" && prog != ":" && !(prog == "cat" && SEG[s, 0] == 1)) only = 0
+            continue
+        }
         if (SEG[s, x - 1] != "nsit" && SEG[s, x - 1] != bin) only = 0          # some other file that is called nsit
-        verb = SEG[s, x]; verbs = verbs verb "\n"
+        verb = SEG[s, x]; used = 1
         id = SEG[s, x + 1]; u = (id in BY_ID) ? field(BY_ID[id], "until") : ""
         if (verb == "end" && !ok && checkable(u)) {          # an empty branch looks merged to `git branch --merged`
             if (!(id in CHECKED)) { check = id; return 1 }
@@ -105,10 +109,11 @@ function memory_tool(cmd,   s, r, x, prog, verb, verbs, id, u, k, ok, only) {
             }
         }
     }
-    if (verbs == "") return 0
-    printf "%s", verbs >> (scratch "/recorded"); close(scratch "/recorded")
-    allow = only
-    return only
+    if (!used) return 0
+    if (only) { allow = 1; return 1 }
+    if (F["permission_mode"] == "bypassPermissions") return 0          # it runs as it is; the guards below still read it
+    deny = ALONE
+    return 1
 }
 
 # --- file tools --------------------------------------------------------------------------------------------

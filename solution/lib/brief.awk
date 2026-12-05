@@ -38,12 +38,13 @@ function howto(   bin) {
         "Enforce: block run <command words> | block edit | warn run <command words> | warn edit   (omit for guidance)\n" \
         "Supersedes: the entry id or exact old line this replaces, or none\n" \
         "EOF\n\n" \
+        "- Send each `nsit` call as a command of its own, with nothing joined to it: alone it runs without a permission prompt.\n" \
         "- A command failed and you found what works: `nsit learn` with `Failed:`, `Error:`, `Works:` and `Why:` lines.\n" \
         "- A rule's condition came true, or it no longer holds: `nsit end <id> \"evidence\"`.\n" \
         "- The person says a rule was broken again: `nsit block <id>`.\n" \
         "- Use `Enforce: block ...` when they forbid something outright. Scope a rule to the paths or task it is about.\n" \
         "- Never put a secret's value in an entry: say where it lives. Do not add rules to CLAUDE.md yourself: `Supersedes:` replaces an outdated line in place.\n" \
-        (bin != "" ? "- If `nsit` is not found, call it as: sh \"" bin "\"\n" : "")
+        (bin != "" ? "- Only if the shell reports that `nsit` is not found, call it as: sh \"" bin "\"\n" : "")
 }
 
 function section(title, what, blocks_only,   k, body, more, is_block) {
