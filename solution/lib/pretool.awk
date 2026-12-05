@@ -55,6 +55,7 @@ function bash(cmd,   k, s, x, i, hit, level, p, named, nn, peek, guess) {
 
     for (k = 1; k <= EN; k++) if (FAILED[k] != "")                 # a command a lesson says fails here
         for (s = 1; s <= SEG_N; s++) if (seg_text(s) == FAILED[k]) {
+            p = ticks(field(k, "works")); if (p != "" && index(cmd, p)) break   # the fix itself may hold the failing command
             guess = field(k, "status") ~ /^unreviewed/             # paired by code, judged by nobody: stop it once only
             if (guess && seen("lesson:" E_id[k])) continue
             deny = "This failed here before (" E_id[k] "): " field(k, "failed") (field(k, "error") != "" ? "\nError then: " field(k, "error") : "") \

@@ -86,11 +86,11 @@ ran PostToolUseFailure "npm run build" 'Exit code 127\nsh: tsc: command not foun
 ran PostToolUse "pnpm build" "" >/dev/null; stop
 keep <<'IN'
 Failed: make site
-Works: make site-local
-Why: the site target needs the CDN token, which is not on this machine
+Works: make clean && make site
+Why: a stale build folder from the last run breaks the site target
 IN
-ok "a failure and its fix become a lesson: one paired by code stops the command once, a recorded one every time" "1 deny none deny deny" \
-   "$(grep -c 'Works: `pnpm build`' "$M") $(verdict "$(pre Bash command 'cd . && npm run build')") $(verdict "$(pre Bash command 'npm run build')") $(verdict "$(pre Bash command 'make site')") $(verdict "$(pre Bash command 'make site')")"
+ok "a failure and its fix become a lesson: one paired by code stops the command once, a recorded one every time, and the fix that holds it goes through" "1 deny none deny deny none" \
+   "$(grep -c 'Works: `pnpm build`' "$M") $(verdict "$(pre Bash command 'cd . && npm run build')") $(verdict "$(pre Bash command 'npm run build')") $(verdict "$(pre Bash command 'make site')") $(verdict "$(pre Bash command 'make site')") $(verdict "$(pre Bash command 'make clean && make site')")"
 
 # Why: the agent hides a failure behind an echo of the exit status, in whatever words it picks; the failure and
 # the fix in the same call must still become a lesson.

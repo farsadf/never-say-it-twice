@@ -75,6 +75,7 @@ function say_check(   k, u, waiting, n) {
     CTX = CTX "Memory check, whatever language the person writes in. Do this first, before any other step of the work, " \
         "however long or busy the message is. Decide if the person, in this message:\n" \
         "- states a rule, decision, preference or correction that should hold beyond this task (a sentence inside a bigger request counts): record it with `nsit remember` now;\n" \
+        "- says how something in this project fails and what gets past it (an error and its fix): record it now, with `nsit learn` when it names a failing and a working command, else `nsit remember`;\n" \
         "- says a kept rule was broken again: `nsit block <id>` (find the id with `nsit list <words>`);\n" \
         "- says a rule's condition has come true, or lifts a rule: `nsit end <id> \"<their exact words>\"`.\n" \
         (waiting != "" ? "Rules that end when someone says so:\n" waiting : "") \
