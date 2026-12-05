@@ -2,7 +2,7 @@
 
 P=$T/store; mkdir -p "$P"
 (
-    cd "$P" && git init -q -b main && printf '# Demo\n\n- Run tests with `npm test`\n- Keep functions small\n' > CLAUDE.md
+    cd "$P" && git init -q && git symbolic-ref HEAD refs/heads/main && printf '# Demo\n\n- Run tests with `npm test`\n- Keep functions small\n' > CLAUDE.md
     printf 'PAYMENT_KEY=%s\n' "live_4455667788" > .env
     git add CLAUDE.md && git commit -q -m init && git branch redesign
 )
@@ -110,3 +110,21 @@ Supersedes: none
 IN
 ok "a hands-off rule for a folder guards it without an Enforce line; a narrower rule does not" "1 0" \
    "$(has 'Enforced: warn edit `src/legacy/\*\*`' "$M") $(has 'edit `src/sdk' "$M")"
+
+# Why: the agent may name only the lesson a new rule replaces; a CLAUDE.md line that says the old thing must not stay.
+printf '%s\n' '- Build with `make site`' >> "$P/CLAUDE.md"
+lesson=$(nsit learn <<'IN' | awk '{ print $3 }'
+Failed: make site
+Works: make site-local
+Why: the site target needs the CDN login, which is not on this machine
+IN
+)
+nsit remember >/dev/null <<IN
+Rule: Build with \`make site-local\`; the plain \`make site\` is gone
+Why: the CDN target was removed
+Came from: the user, "it is make site-local now"
+Applies to: whole project
+Supersedes: $lesson
+IN
+ok "a rule that replaces a lesson also repairs the CLAUDE.md line it contradicts" "0 1" \
+   "$(has 'with `make site`$' "$P/CLAUDE.md") $(has '^- Build with `make site-local`' "$P/CLAUDE.md")"

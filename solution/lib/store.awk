@@ -51,7 +51,7 @@ function finish() {
 
 # --- add ---------------------------------------------------------------------------------------------------
 
-function add(   k, what, title, prefix, sec, missing, why, from, applies, until, enf, sup, best, bestk, s, old, newid, text, said, at) {
+function add(   k, what, title, prefix, sec, missing, why, from, applies, until, enf, sup, best, bestk, s, old, newid, text, said, at, attext) {
     for (k in IN) IN[k] = trim(scrub(IN[k]))
     what = ("failed" in IN || "works" in IN) ? "lesson" : (("decision" in IN) ? "decision" : "rule")
     why = IN["why"]; from = IN["came from"]; applies = IN["applies to"]; sup = IN["supersedes"]
@@ -93,7 +93,7 @@ function add(   k, what, title, prefix, sec, missing, why, from, applies, until,
     if (tolower(sup) != "none") {
         if (sup in BY_ID) old = BY_ID[sup]
         else for (k = 1; k <= EN; k++) if ((length(sup) >= 8 && index(tolower(E_title[k]), tolower(sup))) || similar(sup, E_title[k]) >= 0.8) { old = k; break }
-        if (!old) at = claude_find(sup)
+        if (!old && (at = claude_find(sup))) attext = sup
     } else {
         # Same thing again, or a clash with what is already kept?
         for (k = 1; k <= EN; k++) {
@@ -106,12 +106,15 @@ function add(   k, what, title, prefix, sec, missing, why, from, applies, until,
             return
         }
     }
-    # Not named (or the name matched nothing), but plainly an update of something kept or of a line in CLAUDE.md:
-    # it replaces that. A block is never replaced this way; that takes the person's word (see pretool.awk).
-    if (!old && !at && what != "lesson") {
+    # Not named (or the name matched nothing), but plainly an update of something kept: it replaces that. A block
+    # is never replaced this way; that takes the person's word (see pretool.awk).
+    if (!old && !at && what != "lesson")
         for (k = 1; k <= EN && !old; k++) if (kind(k) != "lesson" && updates(title, E_title[k]) && !(enforcement(k) && ENF_LEVEL == "block")) old = k
-        for (k = 1; k <= CN && !old && !at; k++) if (bullet(k) != "" && updates(title, bullet(k))) { at = k; sup = bullet(k) }
-    }
+    # The line of CLAUDE.md to repair: where the replaced entry is written, or a line the new text plainly updates,
+    # also when the agent named only an entry (a lesson, say) and left the instruction file contradicting it.
+    if (old && field(old, "written in") != "" && (at = claude_find(E_title[old]))) attext = E_title[old]
+    if (!at && what != "lesson")
+        for (k = 1; k <= CN && !at; k++) if (bullet(k) != "" && updates(title, bullet(k))) { at = k; attext = bullet(k) }
     if (!old && !at && best >= 0.5) return refuse("it is close to " E_id[bestk] ": \"" E_title[bestk] "\". If it replaces that entry, send it again with `Supersedes: " E_id[bestk] "`. If both hold, word this one so the difference is clear.")
     if (!old && !at && tolower(sup) != "none") said = " Nothing matched the Supersedes text, so nothing was replaced."
 
@@ -130,13 +133,12 @@ function add(   k, what, title, prefix, sec, missing, why, from, applies, until,
     if (enf != "") text = text "- Enforced: " enf "\n"
     if (old) {
         text = text "- Supersedes: " E_id[old] " (archived " today ")\n"
-        if (field(old, "written in") != "") at = claude_find(E_title[old])
         arch_add = arch_add entry_text(old) "- Ended: " today ", replaced by " newid "\n"
         ledger_drop(old)
     }
     if (at) {
         if (!old) text = text "- Supersedes: CLAUDE.md line \"" cut(trim(CL[at]), 160) "\"\n"
-        claude_put(at, old ? E_title[old] : sup, title)
+        claude_put(at, attext, title)
         text = text "- Written in: CLAUDE.md\n"
     }
     if (IN["status"] != "") text = text "- Status: " IN["status"] "\n"

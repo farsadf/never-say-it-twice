@@ -1,6 +1,6 @@
 ---
 name: memory
-description: Use when the person states a rule, decision, preference or correction that should outlast this task, asks what was agreed or why, or wants a rule ended, blocked or unblocked. Keeps it in the project memory (.memory/MEMORY.md) with the nsit tool.
+description: Use when the person states a rule, decision, preference or correction that should outlast this task, asks what was agreed or why, or wants a rule ended, blocked or unblocked. Keeps it in the project memory (.memory/) with the nsit tool.
 ---
 
 # Project memory
@@ -21,6 +21,7 @@ Supersedes: the entry id or exact old line this replaces, or none
 EOF
 ```
 
+- Send each `nsit` call as a command of its own, with nothing joined to it: alone it runs without a permission prompt.
 - Scope it. A rule about one folder gets that folder's glob, a rule about one kind of work gets `task:` words. Only what truly holds everywhere is `whole project`.
 - If the person forbids a command or a path outright, add `Enforce: block ...`. The command words are the program and its subcommand, for example `block run npm install|i|add` or `block run git push --force|-f`.
 - If it changes something already kept, or a line in CLAUDE.md, name that in `Supersedes:`. The old line is replaced where it stands. Do not add rules to CLAUDE.md yourself.

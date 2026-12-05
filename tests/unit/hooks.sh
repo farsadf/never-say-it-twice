@@ -1,7 +1,7 @@
 # The hooks, driven through the launcher with the input shapes Claude Code sends.
 
 P=$T/hooks; mkdir -p "$P/src/pages/pricing"
-( cd "$P" && git init -q -b main && printf '# Demo\n\n- Never run `yarn install`; this project uses pnpm\n' > CLAUDE.md && git add . && git commit -q -m init && git branch redesign )
+( cd "$P" && git init -q && git symbolic-ref HEAD refs/heads/main && printf '# Demo\n\n- Never run `yarn install`; this project uses pnpm\n' > CLAUDE.md && git add . && git commit -q -m init && git branch redesign )
 printf 'PAYMENT_KEY=%s\n' "live_4455667788" > "$P/.env"
 SID=test-$$
 hook() { printf '%s' "$2" | sh "$NSIT_HOME/hooks/run.sh" "$1"; }
