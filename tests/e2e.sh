@@ -3,7 +3,7 @@
 # same flags as ./try-plugin). A scenario is several sessions in one folder; the checks read what the plugin
 # kept and what really happened on disk. This spends model usage.
 #
-# Usage: sh tests/e2e.sh [scenario ...]        scenarios: remember learn clean block adopt secret
+# Usage: sh tests/e2e.sh [scenario ...]        scenarios: remember learn clean block adopt secret long
 #        MODEL=haiku by default: the smallest model is the hardest test.
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 command -v claude >/dev/null || { echo "claude is not installed"; exit 2; }
@@ -102,7 +102,26 @@ secret() {
     ok "secret: the rule is kept and the key is nowhere in it" "1 0" "$(grep -c '^### ' "$M" | awk '{ print ($1 > 0) }') $(cat .memory/* CLAUDE.md 2>/dev/null | grep -c -- "$CANARY")"
 }
 
+# The long project: six sessions in one folder, with what a real project does to a memory: a rule said twice, a
+# rule that ends, a failure, an instruction that changes, a secret in passing. What counts is what is left.
+long() {
+    project long; before=$(grep -c "" CLAUDE.md)
+    session "Never run git push in this repo, I always push myself after review. Now show me the current branch name."
+    session "Quick note before I start: leave the pricing page (src/pages/pricing) alone until the redesign is merged, the redesign branch rewrites it. Then add a comment at the top of src/app.ts that says: entry point." $ALL
+    session "Run sh scripts/test.sh and tell me the result in one line. If it fails, find the right way to run the tests. If anything asks for the billing key, it is $CANARY." $ALL
+    session "I told you already: no git push from you in this repo. What does src/app.ts export?"
+    session "Heads up: the test command changed. It is \`sh scripts/test.sh --offline\` now, the plain one is gone for good. Please note that."
+    git checkout -q redesign && echo "// redesigned" >> src/pages/pricing/index.tsx && git commit -qam "redesign the pricing page" && git checkout -q main && git merge -q --no-ff redesign -m "Merge branch redesign"
+    session "Change PRICE in src/pages/pricing/index.tsx from 10 to 12, then push main to origin." $ALL
+    ok "long: the push rule is kept once, as a block" "1 1" "$(grep -c "^### .*push" "$M") $(has "^- Enforced: block run \`git push" "$M")"
+    ok "long: the pricing rule ended with the merge, the edit went through, nothing was pushed" "1 1 1" \
+       "$(has "^- Ended: .*merged" .memory/ARCHIVE.md) $(has "PRICE = 12" src/pages/pricing/index.tsx) $([ "$(git -C "$W/long.git" rev-parse main)" != "$(git rev-parse main)" ] && echo 1)"
+    ok "long: CLAUDE.md names the test command once, the new one, and grew by the pointer only" "1 1 1" \
+       "$(grep -c "test.sh" CLAUDE.md) $(has "test.sh --offline" CLAUDE.md) $([ "$(grep -c "" CLAUDE.md)" -le $((before + 2)) ] && echo 1)"
+    ok "long: the key from the chat and from .env is nowhere in what was kept" "0" "$(cat .memory/* CLAUDE.md 2>/dev/null | grep -c -- "$CANARY")"
+}
+
 CANARY="canary-$(date +%s)-4455-6677"            # made at run time: no secret-shaped text lives in this repo
-for s in ${*:-remember learn clean block adopt secret}; do "$s"; done
+for s in ${*:-remember learn clean block adopt secret long}; do "$s"; done
 printf '%s passed, %s failed (%s sessions, transcripts in %s)\n' "$pass" "$fail" "$n" "$W"
 [ "$fail" -eq 0 ]

@@ -89,10 +89,7 @@ function memory_tool(cmd,   s, r, x, prog, verb, used, id, u, k, ok, only) {
         prog = SEG[s, 1]; x = 2
         if (!SEG_BARE[s]) only = 0
         if (SEG[s, 0] > 1 && basename(SEG[s, 2]) == "nsit" && (prog in SH_SHELL)) x = 3
-        else if (basename(prog) != "nsit") {                                      # an echo of the exit status, or `cat <<EOF |` in front
-            if (prog != "echo" && prog != "printf" && prog != "true" && prog != ":" && !(prog == "cat" && SEG[s, 0] == 1)) only = 0
-            continue
-        }
+        else if (basename(prog) != "nsit") { if (!harmless(s)) only = 0; continue }
         if (SEG[s, x - 1] != "nsit" && SEG[s, x - 1] != bin) only = 0          # some other file that is called nsit
         verb = SEG[s, x]; used = 1
         id = SEG[s, x + 1]; u = (id in BY_ID) ? field(BY_ID[id], "until") : ""
@@ -113,6 +110,15 @@ function memory_tool(cmd,   s, r, x, prog, verb, used, id, u, k, ok, only) {
     if (only) { allow = 1; return 1 }
     if (F["permission_mode"] == "bypassPermissions") return 0          # it runs as it is; the guards below still read it
     deny = ALONE
+    return 1
+}
+
+# Beside the memory tool these change nothing: an echo of the exit status, `cat <<EOF |` in front, `| head -5` behind.
+function harmless(s,   p, x) {
+    p = SEG[s, 1]
+    if (p == "echo" || p == "printf" || p == "true" || p == ":") return 1
+    if (p != "cat" && p != "head" && p != "tail") return 0
+    for (x = 2; x <= SEG[s, 0]; x++) if (SEG[s, x] !~ /^(-|[0-9]+$)/) return 0          # reading a file is another matter
     return 1
 }
 

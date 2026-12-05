@@ -1,13 +1,13 @@
 # Commands are read like a shell reads them, then matched word by word. Rows are "pattern @@ command" (\n = newline).
 # Each table goes to a file first: bash 3.2 cannot parse a heredoc with stray quotes inside $( ).
 
-AWKLIB="-f $L/json.awk -f $L/shlex.awk -f $L/match.awk"
+matchlib() { awk -f "$L/json.awk" -f "$L/shlex.awk" -f "$L/match.awk" "$@"; }
 rows() { cat > "$T/rows"; }
 cat > "$T/run.awk" <<'EOF'
 BEGIN { FS = " @@ " }
 { shlex(jdec($2)); hit = 0; for (s = 1; s <= SEG_N; s++) if (run_match(s, $1)) hit = 1; printf "%s", hit ? "B" : "a" }
 EOF
-verdicts() { awk $AWKLIB -f "$T/run.awk" "$T/rows"; }
+verdicts() { matchlib -f "$T/run.awk" "$T/rows"; }
 
 # Why: words that are only quoted, echoed, commented or written to a file are not the command being run;
 # blocking them is the false alarm a line grep gives.
@@ -57,7 +57,7 @@ nsit end R1 "$(whoami)"
 nsit list > out.txt
 nsit end R1 "unclosed
 EOF
-ok "what rides along with a command is visible" "1000 2000 2100 1010 1001 " "$(awk $AWKLIB -f "$T/facts.awk" "$T/rows")"
+ok "what rides along with a command is visible" "1000 2000 2100 1010 1001 " "$(matchlib -f "$T/facts.awk" "$T/rows")"
 
 # Why: an unparseable command must not slip past a guard.
 cat > "$T/loose.awk" <<'EOF'
@@ -67,7 +67,7 @@ rows <<'EOF'
 npm install|i @@ npm install "oops
 npm install|i @@ echo npminstall "oops
 EOF
-ok "loose match on a command that cannot be parsed" "10" "$(awk $AWKLIB -f "$T/loose.awk" "$T/rows")"
+ok "loose match on a command that cannot be parsed" "10" "$(matchlib -f "$T/loose.awk" "$T/rows")"
 
 # Why: a glob is matched as a glob, never turned into a pattern, so path characters cannot widen or break it.
 cat > "$T/glob.awk" <<'EOF'
@@ -84,7 +84,7 @@ src/pages/pricing @@ src/pages/pricing/a.tsx
 a(b)[c].+ @@ a(b)[c].+
 a.c @@ abc
 EOF
-ok "globs" "100111110" "$(awk $AWKLIB -f "$T/glob.awk" "$T/rows")"
+ok "globs" "100111110" "$(matchlib -f "$T/glob.awk" "$T/rows")"
 
 # Why: a path guard must also hold when the file is changed through the shell, not only through an edit tool.
 cat > "$T/wt.awk" <<'EOF'
@@ -98,4 +98,4 @@ cat src/a.ts | grep x
 cp a.txt b/c.txt
 git checkout -- src/a.ts
 EOF
-ok "files a shell command writes" "[src/pages/a.tsx][docs/n.md][][b/c.txt][src/a.ts]" "$(awk $AWKLIB -f "$T/wt.awk" "$T/rows")"
+ok "files a shell command writes" "[src/pages/a.tsx][docs/n.md][][b/c.txt][src/a.ts]" "$(matchlib -f "$T/wt.awk" "$T/rows")"

@@ -131,6 +131,7 @@ function say_unblock(   k, body) {
 # --- keep --------------------------------------------------------------------------------------------------
 
 function say_keep(   i, s, l, strong, noted, first, k, known, at, rule, why, u, np, P, sc, rel) {
+    LEADIN = "^(ok(ay)?[, ]+|oh[, ]+|also[, ]+|and[, ]+)?((just )?(a |one )?(quick |small |side |more |last |important )*(note|thing|reminder|heads[ -]up|fyi|btw|by the way|update|request)|important)[^:]*: +"
     noted = 0; first = ""
     for (i = 1; i <= NS && noted < 3; i++) {
         s = trim(S[i]); l = " " tolower(s) " "; gsub(/[.,;:!()"]/, " ", l)      # same length as s: positions carry over
@@ -144,7 +145,8 @@ function say_keep(   i, s, l, strong, noted, first, k, known, at, rule, why, u, 
         if (first == "") first = s
         if (!strong) continue
 
-        rule = s; why = "not stated"                           # "<rule> because <why>", "<rule> until <condition>"
+        rule = s; why = "not stated"                           # "<lead-in>: <rule> because <why>", "<rule> until <condition>"
+        if (match(tolower(rule), LEADIN)) rule = toupper(substr(rule, RLENGTH + 1, 1)) substr(rule, RLENGTH + 2)
         if (match(l, / (because|since|so that|otherwise) /)) { rule = trim(substr(s, 1, RSTART - 2)); why = trim(substr(s, RSTART + RLENGTH - 1)) }
         u = ""; at = index(tolower(rule), " until "); if (at) { u = substr(rule, at + 7); sub(/[.,;!]+$/, "", u) }
         np = paths_in(s, P, 1); sc = ""
