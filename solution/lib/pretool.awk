@@ -32,7 +32,7 @@ END {
 
 # --- shell commands ----------------------------------------------------------------------------------------
 
-function bash(cmd,   k, s, x, i, hit, level, p, named, nn, peek) {
+function bash(cmd,   k, s, x, i, hit, level, p, named, nn, peek, guess) {
     for (k = 1; k <= EN; k++) if (kind(k) == "lesson") {          # failed commands as word lists; parsed first
         shlex(ticks(field(k, "failed"))); s = main_seg()         # because shlex holds one result at a time
         FAILED[k] = s ? seg_text(s) : ""
@@ -54,9 +54,12 @@ function bash(cmd,   k, s, x, i, hit, level, p, named, nn, peek) {
 
     for (k = 1; k <= EN; k++) if (FAILED[k] != "")                 # a command a lesson says fails here
         for (s = 1; s <= SEG_N; s++) if (seg_text(s) == FAILED[k]) {
+            guess = field(k, "status") ~ /^unreviewed/             # paired by code, judged by nobody: stop it once only
+            if (guess && seen("lesson:" E_id[k])) continue
             deny = "This failed here before (" E_id[k] "): " field(k, "failed") (field(k, "error") != "" ? "\nError then: " field(k, "error") : "") \
                 "\nWhat works: " field(k, "works") "\nWhy: " field(k, "why") \
-                "\nRun what works instead. If the cause has been fixed since, end the lesson first: nsit end " E_id[k] " \"<what changed>\""
+                (guess ? "\nShown once. If you do need the original command, send it again; if the lesson is wrong, end it: nsit end " E_id[k] " \"<why>\"" \
+                       : "\nRun what works instead. If the cause has been fixed since, end the lesson first: nsit end " E_id[k] " \"<what changed>\"")
             return
         }
 

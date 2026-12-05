@@ -87,8 +87,13 @@ ok "an unrecorded remark is kept in the person's words, without the secret" "1 1
 # Why: a failure is only learned from if the fix is kept; next time the failing command must not be tried blind.
 ran PostToolUseFailure "npm run build" 'Exit code 127\nsh: tsc: command not found'
 ran PostToolUse "pnpm build" "" >/dev/null; stop
-ok "a failure and the command that then worked become a lesson that stops the failing command" "1 deny deny" \
-   "$(grep -c 'Works: `pnpm build`' "$M") $(verdict "$(pre Bash command 'cd . && npm run build')") $(verdict "$(pre Bash command 'npm run build')")"
+keep <<'IN'
+Failed: make site
+Works: make site-local
+Why: the site target needs the CDN token, which is not on this machine
+IN
+ok "a failure and its fix become a lesson: one paired by code stops the command once, a recorded one every time" "1 deny none deny deny" \
+   "$(grep -c 'Works: `pnpm build`' "$M") $(verdict "$(pre Bash command 'cd . && npm run build')") $(verdict "$(pre Bash command 'npm run build')") $(verdict "$(pre Bash command 'make site')") $(verdict "$(pre Bash command 'make site')")"
 
 # Why: a rule for one folder leaks into every task if the agent reads the whole memory file to be thorough.
 ok "reading the memory files is stopped once and pointed to a lookup; git is left alone" "none deny none" \
