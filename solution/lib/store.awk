@@ -15,7 +15,7 @@ BEGIN {
     n = split("rule|decision|why|came from|applies to|until|enforce|supersedes|failed|error|works|status", a, "|")
     for (i = 1; i <= n; i++) KNOWN[a[i]] = 1
     scrub_init(); ledger_load(ledger); claude_load()
-    rc = 0
+    ledger_was = ledger_text(); rc = 0
     if (op == "end") end_entry(id, note)
     else if (op == "level") set_level(id, note)
     else if (op == "breach") breach(id)
@@ -36,8 +36,8 @@ END { if (op == "add") { add(); finish() } exit rc }
 function refuse(msg) { print "Not kept: " msg; rc = 2 }
 
 function finish() {
-    if (rc != 0 || unchanged) return
-    printf "%s", ledger_text() > (ledger ".new"); close(ledger ".new")
+    if (rc != 0) return
+    if (ledger_text() != ledger_was) { printf "%s", ledger_text() > (ledger ".new"); close(ledger ".new") }
     if (arch_add != "") {
         while ((getline line < archive) > 0) arch_old = arch_old line "\n"
         close(archive)
@@ -76,6 +76,7 @@ function add(   k, what, title, prefix, sec, missing, why, from, applies, until,
     if (applies == "?") return refuse("Applies to: must be `whole project`, one or more path globs (src/api/**, docs/*.md), or `task: word, word`.")
     until = norm_until(IN["until"]); if (rc) return
     enf = norm_enforce(IN["enforce"], applies); if (rc) return
+    if (enf == "" && what == "rule" && (s = narrow_guard(title)) != "") enf = norm_enforce("warn " s, applies)
     if (from !~ /[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]/) from = from " (recorded " today ")"
     title = cut(title, 240)
 
@@ -96,7 +97,7 @@ function add(   k, what, title, prefix, sec, missing, why, from, applies, until,
         }
         if (best >= 0.8 && !clash(title, E_title[bestk])) {
             print "Already kept as " E_id[bestk] ": \"" E_title[bestk] "\". Nothing added. To change it, send it again with `Supersedes: " E_id[bestk] "`."
-            unchanged = 1; return
+            return
         }
         if (best >= 0.5) return refuse("it is close to " E_id[bestk] ": \"" E_title[bestk] "\". If it replaces that entry, send it again with `Supersedes: " E_id[bestk] "`. If both hold, word this one so the difference is clear.")
     }
@@ -128,7 +129,23 @@ function add(   k, what, title, prefix, sec, missing, why, from, applies, until,
     if (IN["status"] != "") text = text "- Status: " IN["status"] "\n"
     ledger_add(sec, text)
 
-    print "Kept as " newid " in .memory/MEMORY.md." (old ? " It replaces " E_id[old] ", now in the archive." : "") (at ? " The line in CLAUDE.md was replaced in place." : "") said
+    print "Kept as " newid " in .memory/MEMORY.md." (enf != "" ? " Guard: " enf "." : "") (old ? " It replaces " E_id[old] ", now in the archive." : "") (at ? " The line in CLAUDE.md was replaced in place." : "") said
+}
+
+# A prohibition narrow enough to enforce as written: "Never run `npm install`", "Do not edit `src/gen/**`; it
+# is generated". Returns "run <words>" or "edit <glob>", or "" when the sentence says more than that (a
+# condition, a qualifier after the literal): a guard must never be wider than the rule it stands for.
+function narrow_guard(text,   a, b, head, lit, rest) {
+    a = index(text, "`"); if (!a) return ""
+    head = tolower(substr(text, 1, a - 1)); rest = substr(text, a + 1)
+    b = index(rest, "`"); if (!b) return ""
+    lit = trim(substr(rest, 1, b - 1)); rest = substr(rest, b + 1)
+    if (lit == "" || lit ~ /^-/ || rest !~ /^[ \t]*($|[.,;:(]|until )/) return ""
+    GUARD_REST = rest; sub(/^[ \t.,;:(]+/, "", GUARD_REST); sub(/[ \t.)]+$/, "", GUARD_REST)        # what the sentence adds after the literal
+    if ((" " tolower(text) " ") ~ / (unless|except|if|when|before|after|without|while|only|again) /) return ""
+    if (head ~ /^(never|do not|don't|dont|stop|avoid)( ever)? (run|running|use|using|execute|call|invoke)( the)?( command)? *$/) return "run " lit
+    if (lit !~ /[ \t]/ && head ~ /^(never|do not|don't|dont|stop|avoid)( ever)? (edit|editing|touch|touching|modify|modifying|change|changing|write to|delete|remove)( (the|any|anything|files?|in|under|inside|folder|directory))* *$/) return "edit " lit
+    return ""
 }
 
 # Do two alike texts say different things? (a negation on one side only, or different literals or numbers)
@@ -223,17 +240,32 @@ function breach(id,   k) {
     ledger_set(k, "Enforced", enforced_value((ENF_BREACHES >= 2) ? "block" : ENF_LEVEL, ENF_KIND, ENF_PAT, ENF_BREACHES, today))
 }
 
-function tidy(   before, after, i, fence, seen, dropped, line) {
+function tidy(   before, after, i, k, fence, seen, dropped, line, g, known, next_n, pat) {
     before = ledger_text(); after = scrub(before)
-    if (after != before) { LN = split(after, LL, "\n"); print "Removed a secret from .memory/MEMORY.md." }
+    if (after != before) { LN = split(after, LL, "\n"); ledger_index(); print "Removed a secret from .memory/MEMORY.md." }
     before = ""; while ((getline line < archive) > 0) before = before line "\n"
     close(archive); after = scrub(before)
     if (after != before) { printf "%s", after > (archive ".new"); close(archive ".new") }
-    fence = 0; dropped = 0
+
+    fence = 0; dropped = 0; next_n = substr(next_id("R", archive), 2) + 0
     for (i = 1; i <= CN; i++) {
         if (CL[i] ~ /^[ \t]*```/) fence = !fence
         if (fence || CL[i] !~ /^[ \t]*[-*+] / || length(CL[i]) < 12) continue
-        if (trim(CL[i]) in seen) { CDEL[i] = 1; dropped++; claude_changed = 1 } else seen[trim(CL[i])] = 1
+        line = trim(CL[i])
+        if (line in seen) { CDEL[i] = 1; dropped++; claude_changed = 1; continue }
+        seen[line] = 1
+
+        # A line that forbids one command or one path outright is enforced from here on. One that was adopted
+        # before and has ended since (it is in the archive) stays ended.
+        sub(/^[-*+][ \t]+/, "", line); g = narrow_guard(line)
+        if (g == "" || length(line) > 240 || index(after, ": " line "\n")) continue
+        known = 0; for (k = 1; k <= EN; k++) if (similar(E_title[k], line) >= 0.8) known = 1
+        if (known) continue
+        pat = substr(g, index(g, " ") + 1)
+        ledger_add("Rules", "### R" next_n++ ": " line "\n- Why: " (GUARD_REST != "" ? GUARD_REST : "CLAUDE.md gives no reason") \
+            "\n- Came from: CLAUDE.md, a line of the project's own instructions (adopted " today ")\n- Applies to: " (g ~ /^edit/ ? "`" pat "`" : "whole project") \
+            "\n- Enforced: " enforced_value("warn", substr(g, 1, index(g, " ") - 1), pat, 0, today) "\n- Written in: CLAUDE.md\n")
+        print "Now enforced, from CLAUDE.md: \"" line "\""
     }
     if (dropped) print "Removed " dropped " duplicate line(s) from CLAUDE.md."
 }

@@ -20,6 +20,8 @@ BEGIN {
     for (_i = 1; _i <= _n; _i++) SH_WRAP[_a[_i]] = 1
     _n = split("sh bash zsh dash ksh", _a, " ")
     for (_i = 1; _i <= _n; _i++) SH_SHELL[_a[_i]] = 1
+    _n = split("cd ls cat grep egrep fgrep rg find test [ head tail wc which stat file echo printf diff true false sleep pwd rm mkdir rmdir cp mv touch chmod chown sed awk sort uniq cut tr tee xargs kill export source . set unset read type less more nl column date basename dirname", _a, " ")
+    for (_i = 1; _i <= _n; _i++) SH_DULL[_a[_i]] = 1
 }
 
 function shlex(cmd,   q) {
@@ -30,6 +32,19 @@ function shlex(cmd,   q) {
 }
 
 function basename(p,   n, a) { n = split(p, a, "/"); return a[n] }
+
+# The command that carries a line's purpose: the last one that is not plumbing (cd, tail, grep, ...), or 0.
+function main_seg(   s) {
+    for (s = SEG_N; s >= 1; s--) if (SEG[s, 0] > 0 && !(basename(SEG[s, 1]) in SH_DULL)) return s
+    return 0
+}
+
+# Command s written out again, or "" if one of its words would need quoting.
+function seg_plain(s,   x, t) {
+    t = ""
+    for (x = 1; x <= SEG[s, 0]; x++) { if (SEG[s, x] ~ /[^A-Za-z0-9_@%+=:,.\/-]/) return ""; t = t (x > 1 ? " " : "") SEG[s, x] }
+    return t
+}
 
 # Index of the quote that closes a double-quoted string starting after position i - 1, or 0.
 function sx_close_dq(s, i,   n, c, j) {

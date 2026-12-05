@@ -18,7 +18,7 @@ BEGIN {
     section("Lessons from earlier failures", "lesson", 0)
     section("Decisions already made", "decision", 0)
     if (scoped) out = out "\n" scoped " more entr" (scoped == 1 ? "y is" : "ies are") " tied to certain files or tasks and will be shown when you get there (`nsit list` shows everything).\n"
-    if (unreviewed != "") out = out "\nKept by code from the chat, not yet reviewed:\n" unreviewed "If one is right, tidy its wording with `nsit remember` and `Supersedes: <id>`. If it is not a lasting rule: `nsit end <id> \"not a rule\"`.\n"
+    if (unreviewed) out = out "\nEntries marked [unreviewed] were kept by code in the person's own words because nobody recorded them. They hold. If you can state one better (its reason, its scope), record it with `Supersedes: <id>`.\n"
     if (ENVIRON["NSIT_NOTICES"] != "") out = out "\nSince the last session:\n" ENVIRON["NSIT_NOTICES"] "\n"
     printf "%s", out
     exit
@@ -52,11 +52,11 @@ function section(title, what, blocks_only,   k, body, more, is_block) {
         if (kind(k) != what) continue
         is_block = (enforcement(k) && ENF_LEVEL == "block") ? 1 : 0
         if (what == "rule" && is_block != blocks_only) continue
-        if (field(k, "status") ~ /^unreviewed/) { unreviewed = unreviewed tell(k) "\n"; continue }
         if (scope(k) != "all") { scoped++; continue }
         if (field(k, "written in") != "") continue                        # CLAUDE.md already says it
         if (length(out) + length(body) > budget) { more++; continue }
         body = body tell(k) "\n"
+        if (field(k, "status") ~ /^unreviewed/) unreviewed++
     }
     if (body != "") out = out "\n## " title "\n" body
     if (more) out = out "- (" more " more: `nsit list`)\n"

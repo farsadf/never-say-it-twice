@@ -61,7 +61,7 @@ g() { git -C "$NSIT_ROOT" "$@" 2>/dev/null; }
 
 # The project's .env files: their values are what the scrubber must never let through.
 env_files() {
-    find "$NSIT_ROOT" -maxdepth 3 -name '.env*' -type f ! -path '*/node_modules/*' ! -path '*/.git/*' 2>/dev/null | head -n 20
+    find "$NSIT_ROOT" -maxdepth 3 \( -name node_modules -o -name .git \) -prune -o -name '.env*' -type f -print 2>/dev/null | head -n 20
 }
 
 default_branch() {

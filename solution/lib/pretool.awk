@@ -9,11 +9,9 @@
 
 END {
     ROOT = ENVIRON["NSIT_ROOT"]; CWD = ENVIRON["NSIT_CWD"]; CWD_AS_GIVEN = ENVIRON["NSIT_CWD_AS_GIVEN"]
-    bin = ENVIRON["NSIT_BIN"]; scratch = ENVIRON["NSIT_SCRATCH"]; agent = ENVIRON["NSIT_AGENT"]
+    bin = ENVIRON["NSIT_BIN"]; scratch = ENVIRON["NSIT_SCRATCH"]
     n = split(ENVIRON["NSIT_CHECKED"], a, " "); for (i = 1; i <= n; i++) CHECKED[a[i]] = 1
     ledger_load(ROOT "/.memory/MEMORY.md")
-    while ((getline l < (scratch "/shown")) > 0) SHOWN[l] = 1
-    close(scratch "/shown")
 
     tool = F["tool_name"]
     if (tool == "Bash") bash(jdec(F["tool_input.command"]))
@@ -33,13 +31,12 @@ END {
 # --- shell commands ----------------------------------------------------------------------------------------
 
 function bash(cmd,   k, s, x, i, hit, level, p) {
-    for (k = 1; k <= EN; k++) if (kind(k) == "lesson") {          # failed commands as word lists; parsed first,
-        shlex(ticks(field(k, "failed")))                          # because shlex holds one result at a time
-        for (s = SEG_N; s > 1 && SEG[s, 1] == "cd"; s--) ;
-        FAILED[k] = SEG_N ? seg_text(s) : ""
+    for (k = 1; k <= EN; k++) if (kind(k) == "lesson") {          # failed commands as word lists; parsed first
+        shlex(ticks(field(k, "failed"))); s = main_seg()         # because shlex holds one result at a time
+        FAILED[k] = s ? seg_text(s) : ""
     }
     shlex(cmd)
-    if (memory_tool()) return
+    if (memory_tool(cmd)) return
     write_targets(CWD)
 
     for (level = 1; level <= 2; level++)                          # hard blocks first, then warnings
@@ -71,20 +68,21 @@ function seg_text(s,   x, t) { t = ""; for (x = 1; x <= SEG[s, 0]; x++) t = t (x
 
 # Is this exactly one call of the memory tool, with nothing riding along? Then it needs no permission prompt.
 # Lifting a block is the person's call: the tool is refused unless they asked for it in this session.
-function memory_tool(   x, verb, k, ok) {
+function memory_tool(cmd,   x, verb, k, ok) {
     if (SEG_N != 1 || SH_FAIL || SH_DYN || RED_N > 0 || !SEG_BARE[1]) return 0
     x = 2
     if (SEG[1, 1] == "sh" && SEG[1, 2] == bin) x = 3
     else if (SEG[1, 1] != "nsit" && SEG[1, 1] != bin) return 0
     verb = SEG[1, x]
-    if ((verb == "unblock" || verb == "end") && (SEG[1, x + 1] in BY_ID)) {
-        k = BY_ID[SEG[1, x + 1]]
-        ok = ((getline l < (scratch "/unblock-ok")) > 0); close(scratch "/unblock-ok")
-        if (enforcement(k) && ENF_LEVEL == "block" && !ok && (verb == "unblock" || field(k, "until") == "")) {
+    ok = ((getline l < (scratch "/unblock-ok")) > 0); close(scratch "/unblock-ok")
+    for (k = 1; k <= EN && !ok; k++) {
+        if (!enforcement(k) || ENF_LEVEL != "block") continue
+        if ((verb == "unblock" && SEG[1, x + 1] == E_id[k]) || (field(k, "until") == "" && ((verb == "end" && SEG[1, x + 1] == E_id[k]) || (verb == "remember" && index(cmd, "upersedes: " E_id[k]))))) {
             deny = E_id[k] " is a block the person set. Only they can lift it: ask them, do not work around it."
             return 1
         }
     }
+    jot("recorded", verb)
     allow = 1
     return 1
 }
@@ -131,10 +129,3 @@ function path_entries(p,   k, out) {
     return out
 }
 
-# Has this agent been shown this already? Records it as shown either way.
-function seen(what,   key) {
-    key = agent "\t" what
-    if (key in SHOWN) return 1
-    SHOWN[key] = 1; print key >> (scratch "/shown"); close(scratch "/shown")
-    return 0
-}

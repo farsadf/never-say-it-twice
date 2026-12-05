@@ -1,0 +1,62 @@
+# PostToolUse and PostToolUseFailure for Bash: learn from what went wrong.
+#
+# A failed command is noted with its key error line. When a later command works where that one failed (the
+# same program with nothing taken away, or another program with one of the same arguments), the pair is
+# pointed out to the agent and noted as pending, so the lesson is kept even if the agent does not record it.
+# A command that fails and later works unchanged teaches nothing about the command, and is dropped.
+#
+# stdin: the hook input as fields. Output: the hook's JSON answer, or nothing.
+
+{ i = index($0, "\t"); F[substr($0, 1, i - 1)] = substr($0, i + 1) }
+
+END {
+    cmd = jdec(F["tool_input.command"]); if (cmd == "" || length(cmd) > 4000) exit
+    shlex(cmd); s = main_seg(); if (SH_FAIL || !s) exit
+    prog = command_args(s, ARGS); if (prog == "nsit" || index(cmd, "/bin/nsit")) exit
+    scrub_init(); full = cut(scrub(oneline(cmd)), 300); now = seg_plain(s); now = (now != "") ? scrub(now) : full
+
+    if (ENVIRON["NSIT_EVENT"] == "PostToolUseFailure") {
+        err = key_error(cut(jdec(F["error"]), 20000))
+        if (F["is_interrupt"] != "true" && err != "" && !index(err, "project memory")) jot("runs", "F\t" now "\t" err)
+        exit
+    }
+
+    runs = ENVIRON["NSIT_SCRATCH"] "/runs"; n = 0
+    while ((getline l < runs) > 0) { RUN[++n] = l; split(l, a, "\t"); if (a[1] == "X") SETTLED[a[2]] = 1 }
+    close(runs)
+    for (i = n; i >= 1; i--) {                                     # the latest failure first
+        split(RUN[i], a, "\t"); if (a[1] != "F") continue
+        if (a[2] == now) { if (now in SETTLED) jot("pending", "unlearn\t" now); else jot("runs", "X\t" now); exit }
+        if ((a[2] in SETTLED) || !stands_in_for(a[2])) continue
+        jot("runs", "X\t" a[2])
+        jot("pending", "learn\tFailed: " a[2] "\tError: " a[3] "\tWorks: " full "\tWhy: not stated (paired by code: the first command failed with this error, then the second worked in the same session)\tStatus: unreviewed (kept by code: the agent did not record it)")
+        print "{\"hookSpecificOutput\":{\"hookEventName\":\"PostToolUse\",\"additionalContext\":\"" jenc("Earlier in this session `" a[2] "` failed (" a[3] "). `" full "` just worked. If that is how it is done in this project, keep it now so the failure is not repeated:\n\nnsit learn <<'EOF'\nFailed: " a[2] "\nError: " a[3] "\nWorks: " full "\nWhy: what this says about how the project works\nEOF") "\"}}"
+        exit
+    }
+}
+
+# The program of command s; its plain arguments (no options, no filler words) go into A.
+function command_args(s, A,   x, w) {
+    split("", A)
+    for (x = 2; x <= SEG[s, 0]; x++) { w = SEG[s, x]; if (w !~ /^-/ && w != "run" && w != "exec" && w != ".") A[w] = 1 }
+    return basename(SEG[s, 1])
+}
+
+# Does the command that just worked (prog, ARGS) do the job of the failed one?
+function stands_in_for(failed,   s, fprog, FA, w, common, all) {
+    shlex(failed); s = main_seg(); if (SH_FAIL || !s) return 0
+    fprog = command_args(s, FA); common = 0; all = 1
+    for (w in FA) if (w in ARGS) common++; else all = 0
+    return (fprog == prog) ? all : common > 0
+}
+
+# The line of an error text that says what went wrong: the first that names an error, else the last one.
+function key_error(text,   n, a, i, l, last) {
+    n = split(text, a, "\n"); last = ""
+    for (i = 1; i <= n; i++) {
+        l = trim(a[i]); if (l == "" || l ~ /^Exit code [0-9]+$/) continue
+        if (tolower(l) ~ /error|not found|no such|cannot|can't|could not|failed|denied|unknown|missing|invalid|unable|enoent|fatal|traceback|exception|refused/) return cut(scrub(l), 160)
+        last = l
+    }
+    return cut(scrub(last), 160)
+}

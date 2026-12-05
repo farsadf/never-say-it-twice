@@ -130,6 +130,7 @@ function tell(k,   s) {
     if (field(k, "why") != "") s = s " Why: " field(k, "why")
     if (field(k, "until") != "") s = s " Until: " field(k, "until") "."
     if (enforcement(k)) s = s " [" (ENF_LEVEL == "block" ? "blocked" : "guarded") ": " ENF_KIND " `" ENF_PAT "`]"
+    if (field(k, "status") ~ /^unreviewed/) s = s " [unreviewed]"
     if (field(k, "came from") != "") s = s " (from: " cut(field(k, "came from"), 200) ")"
     return cut(s, 700)
 }
